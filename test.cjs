@@ -1,28 +1,75 @@
-const assert=require('node:assert/strict');
-const {solve,check,time,presets:p,classes}=require('./dist/solver.js');
-for(const [d,count,best] of [[p[1],2,'012'],[p[0],1,'102'],[p[3],0,null],[p[2],3,'312'],[{...p[1],limit:4},2,'012'],[{...p[0],limit:3},0,null]]){
- const {examined,options}=solve(d);
- assert.equal(examined,24);assert.equal(options.length,count);assert.equal(options[0]?.order.join('')??null,best);
+const assert = require('node:assert/strict');
+const { solve, conflicts, journey, withReport, presets } = require('./dist/solver.js');
+const [outage, normal, extraSeats, limitedSeats, closure] = presets;
+
+function checkScenario(campus, count, best) {
+  const result = solve(campus);
+  assert.equal(result.examined, 24);
+  assert.equal(result.options.length, count);
+  assert.deepEqual(result.options[0]?.order, best);
 }
-assert.equal(time(p[0],0,0),13);
-assert.equal(solve(p[0],[1,0,2]).options[0].moves,0);
-classes[0].times[0]=5;assert.equal(solve(p[1]).options.length,2);
-classes[0].times[0]=null;assert.equal(solve(p[1]).options.length,1);
-classes[0].times[0]=4;
-let n=0;
-for(let cap=14;cap<=34;cap++)for(let spare=14;spare<=34;spare++)for(let limit=2;limit<=15;limit++){
- const d={lift:false,limit,seats:[cap,30,20,spare]};
- const expected=[];
- for(let i=0;i<4;i++)for(let j=0;j<4;j++){
-  if(i===j||j===2||i===2||d.seats[i]<24||d.seats[j]<28||[13,3,6,2][i]>limit||[4,2,4,4][j]>limit)continue;
-  expected.push([i,j,2].join(''));
- }
- const sol=solve(d).options;
- assert.deepEqual(sol.map(v=>v.order.join('')).sort(),expected.sort());
- for(let i=1;i<sol.length;i++)assert(sol[i-1].moves<=sol[i].moves);
- n++;
+
+checkScenario(outage, 1, [1, 0, 2]);
+checkScenario(normal, 2, [0, 1, 2]);
+checkScenario(extraSeats, 3, [3, 1, 2]);
+checkScenario(limitedSeats, 0);
+checkScenario(closure, 2, [0, 3, 2]);
+checkScenario({ ...outage, limit: 3 }, 0);
+assert.equal(solve(outage, [1, 0, 2]).options[0].moves, 0);
+assert.equal(journey(outage, 0, 0), 13);
+assert.equal(journey(normal, 0, 0), 4);
+assert.ok(conflicts(outage, 2, 1).includes('Science needs a fitted lab'));
+assert.ok(conflicts({ ...normal, seats: [] }, 0, 0).includes('Unverified capacity'));
+checkScenario({ ...normal, delays: { '0-0': null } }, 1, [1, 0, 2]);
+
+// Five minutes is allowed. One more minute is enough to force the swap.
+const liftReport = { type: 'lift', course: 0, room: 0, minutes: 5 };
+const onTime = withReport(normal, liftReport);
+const late = withReport(onTime, { ...liftReport, minutes: 6 });
+checkScenario(onTime, 2, [0, 1, 2]);
+checkScenario(late, 1, [1, 0, 2]);
+assert.equal(journey(withReport(late, liftReport), 0, 0), 6);
+assert.equal(journey(withReport(outage, { ...liftReport, type: 'delay' }), 0, 0), 13);
+assert.equal(normal.lift, true);
+
+// The only lab is closed. Even an empty classroom cannot replace it.
+const labClosed = withReport(normal, { type: 'closure', room: 2, course: 2 });
+checkScenario(labClosed, 0);
+assert.deepEqual(normal.closed, []);
+const secondDelay = withReport(outage, { type: 'delay', course: 0, room: 1, minutes: 8 });
+assert.equal(solve(secondDelay, [1, 0, 2]).options.length, 0);
+console.log('Scenarios, reports, approval baseline and missing data passed.');
+
+// Independent cross-check for the lift outage. Science always occupies C.
+// List every possible pair for Digital and History without using the solver.
+function expectedPlans(seats, limit) {
+  const expected = [];
+  for (const digital of [0, 1, 3]) {
+    for (const history of [0, 1, 3]) {
+      if (digital === history || seats[digital] < 24 || seats[history] < 28) continue;
+      const d = [13, 3, 6, 2][digital];
+      const h = [4, 2, 4, 4][history];
+      if (d > limit || h > limit) continue;
+      expected.push({
+        order: [digital, history, 2],
+        moves: Number(digital !== 0) + Number(history !== 1),
+        worst: Math.max(d, h, 2),
+        total: d + h + 2
+      });
+    }
+  }
+  return expected.sort((a, b) => a.moves - b.moves || a.worst - b.worst || a.total - b.total);
 }
-console.log('Eight scenario checks and '+n+' configuration comparisons passed.');
-assert.equal(solve({...p[0],report:5}).options[0].moves,0);
-assert.equal(solve({...p[0],report:6}).options[0].moves,2);
-console.log('Student time reports at the threshold and above passed.');
+
+let comparisons = 0;
+for (let hall = 14; hall <= 34; hall++) {
+  for (let studio = 14; studio <= 34; studio++) {
+    for (let limit = 2; limit <= 15; limit++) {
+      const seats = [hall, 30, 20, studio];
+      const result = solve({ ...outage, seats, limit });
+      assert.deepEqual(result.options, expectedPlans(seats, limit));
+      comparisons++;
+    }
+  }
+}
+console.log(comparisons + ' capacity and travel time comparisons passed.');
