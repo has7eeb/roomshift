@@ -53,7 +53,7 @@ I’d like to sit down with students and the people who actually change timetabl
 
 ## How I used AI
 
-I’m still learning to code, so I used ChatGPT and Codex to help me research and plan the project, write the code, test it, find mistakes and improve the design. They also helped me with the map and this README. The room swaps follow the rules above and don’t use AI.
+I’m still learning to code, so I used ChatGPT and Codex to help me write the code, test it, find mistakes and improve the design. The room swaps follow the rules above and don’t use AI.
 
 ## References
 
