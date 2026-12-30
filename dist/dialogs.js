@@ -19,44 +19,101 @@ function formActions(id, label) {
 
 function reportBarrier() {
   const room = state.order[selectedClass];
-  const liftAvailable = selectedClass === 0 && room === 0;
-  const group = classes[selectedClass];
-  const body = `<p>${group.name} · ${locationName(room)} · ${windowText()}</p>
+  const types = Object.keys(reportNames).filter(t => t !== 'lift' || room === northHall);
+  const options = types.map(t => `<option value="${t}">${reportNames[t]}</option>`).join('');
+  const body = `<p>${classes[selectedClass].name} · ${locationName(room)} · ${windowText()}</p>
     <form id="barrier">
-      <label>What happened?
-        <select name="type">
-          ${liftAvailable ? '<option value="lift">Lift out of service</option>' : ''}
-          <option value="delay">Journey takes longer</option>
-          <option value="closure">Room closed</option>
-        </select>
+      <label>What happened?<select name="type">${options}</select></label>
+      <label id="minutesLabel">Estimated travel time in minutes (optional)
+        <input name="minutes" type="number" min="1" max="60" placeholder="Leave blank if unknown">
       </label>
-      <label id="minutesLabel">Estimated travel time in minutes
-        <input name="minutes" type="number" min="1" max="60" value="${liftAvailable ? 13 : state.campus.limit + 3}" required>
-      </label>
-      <p>Use an example time. Reports go to the staff desk in this tab only. No name or medical information is needed.</p>
+      <p>Use an example only. Staff must review this report in the same tab. No name or medical details are needed.</p>
     </form>`;
 
   showDialog('Report a barrier', body, formActions('barrier', 'Send to staff desk'));
   const form = $('#barrier');
-  form.onchange = () => {
-    const hideTime = form.elements.type.value === 'closure';
-    $('#minutesLabel').hidden = hideTime;
-    form.elements.minutes.disabled = hideTime;
-  };
+  function updateFields() {
+    const hide = ['closure', 'blocked'].includes(form.elements.type.value);
+    $('#minutesLabel').hidden = hide;
+    form.elements.minutes.disabled = hide;
+  }
+  form.onchange = updateFields;
+  updateFields();
   form.onsubmit = event => {
     event.preventDefault();
-    const type = form.elements.type.value;
-    const minutes = form.elements.minutes.valueAsNumber;
-    const report = { course: selectedClass, room, type, minutes };
-    const message = type === 'closure' ? 'Room closed' :
-      (type === 'lift' ? 'Lift outage' : 'Journey delay') + ' · ' + minutes + ' min';
-    const updated = withReport(state.campus, report);
-    state.campus = updated;
-    record('Student report', group.name + ' · ' + rooms[room] + ' · ' + message);
+    const field = form.elements.minutes;
+    const minutes = field.disabled || field.value === '' ? null : field.valueAsNumber;
+    const report = submitReport(state, selectedClass, form.elements.type.value, minutes);
+    if (!report) return;
+    proposal = null;
+    record('Report received', reportSummary(report));
     refresh();
-    showDialog('Report added', '<p>The staff desk now shows your report in Activity. No classroom has been changed.</p>',
+    showDialog('Awaiting staff review',
+      '<p>Your classroom has not changed. Check with staff before travelling. This report stays in the demo.</p>',
       button('close', 'Done') + button('staff', 'Open staff desk', 'grid', 'primary'));
   };
+}
+
+function reportSummary(r) {
+  const estimate = r.minutes === null ? '' : ' · ' + r.minutes + ' min reported';
+  return `#${r.id} · ${classes[r.course].name} · ${rooms[r.room]} · ${reportNames[r.type]}${estimate}`;
+}
+
+function reportCard(r) {
+  const attrs = `data-id="${r.id}"`;
+  const controls = [];
+  if (r.status === 'pending') {
+    controls.push(button('reject', 'Reject', '', 'plain', attrs), button('verify', 'Verify', 'check', 'primary', attrs));
+  } else if (r.status === 'verified') {
+    controls.push(button('resolve', 'Resolve', 'check', 'plain', attrs));
+  }
+  const { campus, recheck } = r.status === 'pending' ? previewReport(state, r) : state;
+  const after = journey(campus, r.course, r.room);
+  let consequence = after === null ? 'Travel unavailable or unknown' : 'Journey after verification · ' + after + ' min';
+  if (r.type === 'closure') consequence = 'This room will be unavailable for every class.';
+  if (r.type === 'blocked') consequence = 'This class will need an alternative room.';
+  if (r.type === 'lift') consequence += '. Step-free access to North Hall requires a detour.';
+  if (recheck) consequence += ' Review the earlier travel estimate again.';
+  if (r.minutes !== null && after > r.minutes) consequence += ' The longer time takes priority.';
+  const presetRestriction = (r.type === 'lift' && !state.settings.lift) ||
+    (r.type === 'closure' && state.settings.closed.includes(r.room));
+  return `<article class="incident">
+    <div>${pill(reportStates[r.status], r.status === 'pending' ? 'waiting' : '')}
+      <small>Report #${r.id}</small></div>
+    <h3>${reportNames[r.type]}</h3>
+    <p>${classes[r.course].name} · ${locationName(r.room)}</p>
+    ${['delay','lift'].includes(r.type) ? `<p>Student estimate · ${r.minutes === null ? 'Unknown' : r.minutes + ' min'}</p>` : ''}
+    ${r.status === 'pending' ? `<p class="effect">${consequence}</p>` : ''}
+    ${r.status === 'verified' && presetRestriction ? '<p>This restriction also exists in Scenario. Resolving this report alone will not remove it.</p>' : ''}
+    ${controls.length ? `<div class="incident-actions">${controls.join('')}</div>` : ''}
+  </article>`;
+}
+
+function reportDesk() {
+  const recent = [...state.reports].reverse();
+  const open = recent.filter(r => ['pending','verified'].includes(r.status));
+  const closed = recent.filter(r => ['resolved','rejected'].includes(r.status));
+  open.sort((a,b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
+  const intro = open.length
+    ? 'Verify a barrier to apply it. Resolve it when cleared. Room changes still need separate approval.'
+    : 'No open student reports. Scenario settings apply independently.';
+  showDialog('Student reports', `<p>${intro}</p>${open.map(reportCard).join('')}
+    ${closed.length ? `<details><summary>Report history (${closed.length})</summary>${closed.map(reportCard).join('')}</details>` : ''}`,
+    button('close', 'Back to staff desk', '', 'primary'));
+}
+
+function reviewReport(id, status) {
+  const reopened = decideReport(state, id, status);
+  if (!reopened) return;
+  proposal = null;
+  const report = state.reports.find(r => r.id === id);
+  record(reportStates[status], reportSummary(report));
+  recordRechecks(reopened);
+  refresh('Report #' + id + ' · ' + reportStates[status]);
+}
+
+function recordRechecks(reopened) {
+  for (const r of reopened) record('Route changed · check again', reportSummary(r));
 }
 
 function editScenario() {
@@ -70,13 +127,13 @@ function editScenario() {
     <label class="closed"><input id="closed${room}" type="checkbox" aria-label="Close ${name}">Closed</label>
   </div>`).join('');
 
-  const body = `<p>Presets start a new timetable. Editing the current setup keeps approved rooms and reported times.</p>
+  const body = `<p>Presets reset rooms and reports. These settings describe the campus before verified reports. Use Reports to resolve a verified barrier.</p>
     <div class="presetgrid">${options}</div>
     <form id="config">
       <label class="switch"><input id="lift" type="checkbox">North Hall lift working</label>
       <label class="field">Changeover in minutes<input id="limit" type="number" min="2" max="15" required></label>
       <h3>Room capacity</h3><div class="seats">${fields}</div>
-      <label class="switch"><input id="clearTimes" type="checkbox">Clear reported journey times</label>
+
     </form>`;
 
   showDialog('Scenario settings', body, formActions('config', 'Apply scenario'));
@@ -85,11 +142,9 @@ function editScenario() {
 
   form.loadPreset = id => {
     chosen = id;
-    const settings = id === null ? state.campus : presets[id];
+    const settings = id === null ? state.settings : presets[id];
     $('#lift').checked = settings.lift;
     $('#limit').value = settings.limit;
-    $('#clearTimes').checked = id !== null;
-    $('#clearTimes').disabled = id !== null;
     rooms.forEach((_, room) => {
       $('#seats' + room).value = settings.seats[room];
       $('#closed' + room).checked = settings.closed.includes(room);
@@ -105,16 +160,13 @@ function editScenario() {
       limit: $('#limit').valueAsNumber,
       lift: $('#lift').checked,
       seats: rooms.map((_, i) => $('#seats' + i).valueAsNumber),
-      closed: rooms.flatMap((_, i) => $('#closed' + i).checked ? [i] : []),
-      delays: $('#clearTimes').checked ? {} : state.campus.delays
+      closed: rooms.flatMap((_, i) => $('#closed' + i).checked ? [i] : [])
     };
-    if (chosen !== null) {
-      state.order = originalRooms;
-      state.previous = null;
-    }
+    const reopened = changeSettings(state, settings, chosen !== null);
+    if (!reopened) return;
+    recordRechecks(reopened);
     proposal = null;
     showRooms = false;
-    state.campus = settings;
     const description = (settings.lift ? 'Lift working' : 'Lift out') + ' · ' +
       settings.limit + ' min changeover · Seats ' + settings.seats.join(', ') +
       (settings.closed.length ? ' · Closed ' + settings.closed.map(letter).join(', ') : '');
@@ -131,7 +183,7 @@ function inspectRoom(room) {
   const body = detail('people', 'Seats', place.seats[room]) +
     detail('calendar', proposal ? 'Proposed class' : 'Class', course < 0 ? 'Unassigned' : classes[course].name) +
     detail('building', 'Facilities', facilities[room]) +
-    (room === 0 ? detail('alert', 'Lift', place.lift ? 'Working' : 'Unavailable') : '') +
+    (room === northHall ? detail('alert', 'Lift', place.lift ? 'Working' : 'Unavailable') : '') +
     (place.closed.includes(room) ? pill('Room closed', 'danger') : '') +
     '<h3>Estimated journeys</h3>' + classes.map((group, i) => detail(group.icon, group.name, duration(i, room))).join('');
   showDialog(locationName(room), body, studentView ? button('close', 'Done') : button('explain', 'All constraints', 'list', 'primary'));
@@ -152,7 +204,7 @@ function inspectClass(course) {
 
 function explain() {
   const { options, examined } = solve(state.campus, state.order);
-  const comparison = options.map((plan, i) => {
+  const comparison = pendingReports(state).length ? button('reports', 'Review reports first', 'list', 'plain') : options.map((plan, i) => {
     const places = plan.order.map((room, id) => classes[id].name + ' ' + letter(room));
     const reason = `${plan.moves} moved · longest trip ${plan.worst} min`;
     if (!plan.moves) return '<p class="reason">Your current timetable already fits.</p>';
@@ -170,13 +222,17 @@ function explain() {
     return `<div class="reason"><strong>${locationName(room)} · ${state.campus.seats[room]} seats</strong>${rows}</div>`;
   }).join('');
   showDialog('Room constraints', `<p>${options.length} of ${examined} assignments fit. We prefer fewer moves, then the shortest worst journey, then the lowest total travel time.</p>
-    ${comparison || '<h3>No valid move</h3><p>Review closed rooms, seating and travel limits with staff.</p>'}
+    ${comparison || '<h3>No valid move</h3><p>' + bottleneck(state.campus) + '</p>'}
     <h3>Checks by room</h3>${matrix}`);
+}
+
+function escapeText(value) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
 function activity() {
   const events = state.log.map(item => `<div class="log">
-    ${icon('history')}<div><strong>${item.title}</strong><p>${item.note}</p></div><small>${item.time}</small>
+    ${icon('history')}<div><strong>${escapeText(item.title)}</strong><p>${escapeText(item.note)}</p></div><small>${escapeText(item.time)}</small>
   </div>`).join('');
   showDialog('Activity in this tab', events, button('exportLog', 'Export log', 'download', 'primary'));
 }
@@ -184,8 +240,8 @@ function activity() {
 function help() {
   showDialog('Who is RoomShift for?', `<p>RoomShift helps colleges keep students in class when a lift fails, a room closes or a journey takes too long.</p>
     <h3>Students</h3><p>Choose Student view, pick your class and report a barrier. Switch back after staff approve a move to check your room.</p>
-    <h3>Timetabling and support staff</h3><p>Review affected classes, compare solutions and approve a change. An empty room can still be too small. The Science class always needs the lab.</p>
-    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. If reports disagree, the demo keeps the longer reported time until staff clear it in Scenario.</p>
+    <h3>Timetabling and support staff</h3><p>In Reports, verify or reject each student report. Compare room changes and approve a move. Resolve reports when the problem is fixed. An empty room can still be too small. The Science class always needs the lab.</p>
+    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. A verified estimate can extend a known trip. It cannot shorten it. A delay without an estimate leaves the trip unverified. A lift outage uses a modelled detour.</p>
     <p>No real notices are sent. Staff must verify access and travel times before any real room change.</p>`,
     button('close', 'Got it', '', 'primary'));
 }

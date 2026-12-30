@@ -11,7 +11,7 @@ function buildingPins(destination, atRisk) {
   const sites = [[622, 65], [629, 281], [211, 80], [205, 287]];
   return sites.map(([x, y], room) => {
     const closed = state.campus.closed.includes(room);
-    const outage = room === 0 && !state.campus.lift;
+    const outage = room === northHall && !state.campus.lift;
     const active = room === destination;
     const tone = closed || (active && atRisk) ? 'bad' : active ? 'good' : '';
     const warning = closed ? 'Closed' : outage ? 'Lift outage' : '';
@@ -25,9 +25,9 @@ function buildingPins(destination, atRisk) {
   }).join('');
 }
 
-function journeyLine(room, atRisk) {
+function journeyLine(room, atRisk, course) {
   const colour = atRisk ? '#db4935' : '#00796f';
-  const path = room === 0 && state.campus.lift
+  const path = room === northHall && (state.campus.lift || !classes[course].stepFree)
     ? 'M420 432L510 387L420 342L510 297L420 252L510 207L560 182'
     : paths[room];
   const [x, y] = [[560, 182], [563, 360.5], [280, 182], [277, 360.5]][room];
@@ -44,13 +44,15 @@ function journeyLine(room, atRisk) {
 
 function campusMap(schedule, course) {
   const room = schedule[course];
-  const risk = conflicts(state.campus, course, room).length > 0;
+  const pending = waitingForReview(state, course, room);
+  const risk = pending || conflicts(state.campus, course, room).length > 0;
+  const available = !pending && journey(state.campus, course, room) !== null;
   const { expanded, labels, route } = mapState;
-  const place = state.campus.closed.includes(room) ? 'Closed' : duration(course, room);
+  const place = pending ? 'Under review' : duration(course, room);
   return `<section class="card ${expanded ? 'expanded' : ''}" id="map" aria-label="Campus illustration">
     <div id="scene">
       <img class="grounds" src="campus.svg" draggable="false" alt="">
-      ${route ? journeyLine(room, risk) : ''}
+      ${route && available ? journeyLine(room, risk, course) : ''}
       ${buildingPins(room, risk)}
     </div>
     <div class="maptools">
@@ -66,7 +68,7 @@ function campusMap(schedule, course) {
       ${iconButton('minus', 'minus', 'Zoom out')}
       ${iconButton('centre', 'center', 'Centre map')}
     </div>
-    ${route ? `<div class="legend ${risk ? 'risk' : ''}"><span></span>${classes[course].name} · ${place}</div>` : ''}
+    ${route ? `<div class="legend ${risk ? 'risk' : ''}">${available ? '<span></span>' : ''}${classes[course].name} · ${place}</div>` : ''}
   </section>`;
 }
 

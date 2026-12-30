@@ -1,6 +1,7 @@
 // Keep a proposal separate from the approved timetable. Student view only
 // reads the approved version, even if staff were comparing options.
-const storageKey = 'roomshift-demo-v2';
+const storageKey = 'roomshift-demo-v4';
+let storageMessage = '';
 let state = restoreSession();
 let studentView = false;
 let selectedClass = 0;
@@ -8,19 +9,12 @@ let proposal = null;
 let showRooms = false;
 let messageTimer;
 
-function newSession() {
-  return {
-    campus: presets[0],
-    order: originalRooms,
-    previous: null,
-    log: [{ title: 'Simulation started', note: 'North Hall lift outage', time: 'Start' }]
-  };
-}
-
 function restoreSession() {
   try {
-    return JSON.parse(sessionStorage.getItem(storageKey)) || newSession();
+    const saved = sessionStorage.getItem(storageKey);
+    return saved ? readSession(saved) : newSession();
   } catch {
+    storageMessage = 'Saved demo unavailable. Started a fresh example.';
     return newSession();
   }
 }
@@ -29,7 +23,7 @@ function saveSession() {
   try {
     sessionStorage.setItem(storageKey, JSON.stringify(state));
   } catch {
-    // Some browsers disable storage for local files. Keep the in-memory demo usable.
+    storageMessage = 'Storage unavailable. Changes last until you refresh.';
   }
 }
 
@@ -55,6 +49,15 @@ function refresh(message, focus = 'aside') {
 }
 
 function updateSchedule(order, title) {
+  if (!planAllowed(state, order)) {
+    proposal = null;
+    render();
+    const problem = pendingReports(state).length ? 'Review outstanding reports first.' :
+      'These rooms no longer meet the current requirements.';
+    showDialog('Timetable kept', '<p>' + problem + ' No classes have moved.</p>',
+      button('close', 'Done', '', 'primary'));
+    return;
+  }
   const changes = order.flatMap((room, i) => {
     const previous = state.order[i];
     return previous === room ? [] : [classes[i].name + ' ' + letter(previous) + ' → ' + letter(room)];
@@ -67,6 +70,7 @@ function updateSchedule(order, title) {
 }
 
 function preview(index) {
+  if (pendingReports(state).length) return reportDesk();
   proposal = solve(state.campus, state.order).options[index];
   if (!proposal) return;
   resetCamera();
@@ -98,11 +102,14 @@ function exportSchedule() {
   const order = proposal?.order || state.order;
   const lines = order.map((room, i) => {
     const group = classes[i];
-    const issue = conflicts(state.campus, i, room).length;
-    return [group.name, letter(room), rooms[room], group.size, journey(state.campus, i, room),
-      state.campus.limit, issue ? 'At risk' : 'On time'].join(',');
+    const issues = conflicts(state.campus, i, room);
+    const waiting = waitingForReview(state, i, room);
+    const status = waiting ? 'Pending review' : issues.length ? 'At risk' : 'On time';
+    const time = waiting ? '' : journey(state.campus, i, room) ?? '';
+    return [proposal ? 'Draft' : 'Current', group.name, letter(room), rooms[room], group.size,
+      time, state.campus.limit, status, issues.join(' / ')].join(',');
   });
-  const header = 'Class,Room,Building,Students,Travel (min),Changeover (min),Status';
+  const header = 'Version,Class,Room,Building,Students,Travel (min),Changeover (min),Status,Issues';
   download([header, ...lines].join('\r\n'), proposal ? 'proposal.csv' : 'timetable.csv', 'text/csv');
 }
 
@@ -144,6 +151,10 @@ const actions = {
   help,
   activity,
   report: reportBarrier,
+  reports: reportDesk,
+  verify: id => reviewReport(id, 'verified'),
+  reject: id => reviewReport(id, 'rejected'),
+  resolve: id => reviewReport(id, 'resolved'),
   room: inspectRoom,
   class: inspectClass,
   explain,
@@ -156,11 +167,21 @@ const actions = {
     refresh('Preview cancelled');
   },
   approve() {
-    if (!proposal || affectedClasses(state.campus, proposal.order).length) return;
+    if (!proposal) return;
     updateSchedule(proposal.order, 'Room changes approved');
   },
   undo() {
-    if (state.previous) updateSchedule(state.previous, 'Approval undone');
+    if (!state.previous) return;
+    if (!planAllowed(state, state.previous)) {
+      const reasons = affectedClasses(state.campus, state.previous).map(i =>
+        '<p><strong>' + classes[i].name + '</strong> · ' +
+        conflicts(state.campus, i, state.previous[i]).join('. ') + '</p>').join('');
+      showDialog('Cannot undo this move',
+        '<p>The previous timetable would bring back an access issue. Your approved rooms are unchanged.</p>' +
+        reasons + '<p>Check Scenario or Reports before trying again.</p>', button('close', 'Done', '', 'primary'));
+      return;
+    }
+    updateSchedule(state.previous, 'Approval undone');
   },
   notice: classNotice,
   export: exportSchedule,
@@ -219,3 +240,4 @@ document.addEventListener('keydown', event => {
 
 $('.help').innerHTML = icon('help');
 render();
+if (storageMessage) announce(storageMessage);

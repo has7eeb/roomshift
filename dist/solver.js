@@ -2,9 +2,9 @@
 // outgoing trips. Keep columns in room order A, B, C, D.
 const rooms = ['North Hall', 'Commons', 'Science Lab', 'Studio'];
 const classes = [
-  { name: 'Digital', size: 24, icon: 'laptop', needs: 'Step-free access', times: [4, 3, 6, 2] },
+  { name: 'Digital', size: 24, icon: 'laptop', needs: 'Step-free access', stepFree: true, times: [4, 3, 6, 2] },
   { name: 'History', size: 28, icon: 'book', needs: 'Standard room', times: [4, 2, 4, 4] },
-  { name: 'Science', size: 18, icon: 'flask', needs: 'Fitted lab', times: [7, 4, 2, 5] }
+  { name: 'Science', size: 18, icon: 'flask', needs: 'Fitted lab', lab: true, times: [7, 4, 2, 5] }
 ];
 
 const originalRooms = [0, 1, 2];
@@ -16,11 +16,59 @@ const presets = [
   { name: 'Room closure', detail: 'Commons is unavailable today.', lift: true, seats: [28, 30, 20, 28], closed: [1] }
 ].map(settings => ({ limit: 5, closed: [], delays: {}, ...settings }));
 
+const northHall = 0;
+const scienceLab = 2;
+const detourMinutes = 13;
+
+function inRange(n, low, high) {
+  return Number.isInteger(n) && n >= low && n <= high;
+}
+
+function validSettings(campus) {
+  return typeof campus?.lift === 'boolean' && inRange(campus.limit, 2, 15) &&
+    Array.isArray(campus.seats) && campus.seats.length === rooms.length &&
+    campus.seats.every(n => inRange(n, 1, 100)) &&
+    Array.isArray(campus.closed) && campus.closed.every(id => inRange(id, 0, rooms.length - 1));
+}
+
+function validOrder(order) {
+  return Array.isArray(order) && order.length === classes.length &&
+    new Set(order).size === classes.length && order.every(id => inRange(id, 0, rooms.length - 1));
+}
+
+// Rebuild from the scenario each time. Resolving one incident cannot
+// accidentally reopen a room that another incident still closes.
+function verifiedCampus(settings, reports) {
+  const closed = new Set(settings.closed);
+  const delays = {};
+  const blocked = [];
+  let lift = settings.lift;
+  for (const report of reports) {
+    if (report.status !== 'verified') continue;
+    const { type, course, room, minutes } = report;
+    const key = course + '-' + room;
+    if (type === 'closure') closed.add(room);
+    if (type === 'blocked') blocked.push(key);
+    if (type === 'lift') lift = false;
+    if (type === 'delay' && minutes === null) delays[key] = null;
+    if ((type === 'lift' || type === 'delay') && minutes !== null && delays[key] !== null) {
+      delays[key] = Math.max(delays[key] || 0, minutes);
+    }
+  }
+  return { ...settings, closed: [...closed], lift, delays, blocked };
+}
+
 function journey(campus, course, room) {
-  const reported = campus.delays?.[course + '-' + room];
-  if (reported !== undefined) return reported;
-  if (course === 0 && room === 0 && !campus.lift) return 13;
-  return classes[course].times[room];
+  const key = course + '-' + room;
+  if (campus.closed?.includes(room) || campus.blocked?.includes(key)) return null;
+  const group = classes[course];
+  const detour = group.stepFree && room === northHall && !campus.lift;
+  const baseline = detour ? detourMinutes : group.times[room];
+  const estimate = campus.delays?.[key];
+  if (!Number.isFinite(baseline) || baseline < 0) return null;
+  if (estimate === undefined) return baseline;
+  if (!Number.isFinite(estimate) || estimate < 0) return null;
+  return Math.max(baseline, estimate);
 }
 
 // Keep every reason so staff can see why a seemingly empty room cannot be used.
@@ -30,17 +78,40 @@ function conflicts(campus, course, room) {
   const minutes = journey(campus, course, room);
   const issues = [];
 
-  if (campus.closed?.includes(room)) issues.push('Room closed');
   if (!Number.isFinite(capacity)) issues.push('Unverified capacity');
   else if (capacity < group.size) issues.push('Only ' + capacity + ' seats for ' + group.size + ' students');
-  if (course === 2 && room !== 2) issues.push('Science needs a fitted lab');
-  if (!Number.isFinite(minutes) || minutes < 0) issues.push('Unverified journey');
+  if (group.lab && room !== scienceLab) issues.push('Science needs a fitted lab');
+  if (!inRange(campus.limit, 2, 15)) issues.push('Invalid changeover');
+  if (campus.closed?.includes(room)) issues.push('Room closed');
+  else if (campus.blocked?.includes(course + '-' + room)) issues.push('No accessible route');
+  else if (minutes === null) issues.push('Unverified journey');
   else if (minutes > campus.limit) issues.push(minutes + ' min exceeds the ' + campus.limit + ' min changeover');
   return issues;
 }
 
 function affectedClasses(campus, order) {
   return order.flatMap((room, course) => conflicts(campus, course, room).length ? [course] : []);
+}
+
+function canUseOrder(campus, order) {
+  return validSettings(campus) && validOrder(order) && affectedClasses(campus, order).length === 0;
+}
+
+// Explain a shared-room conflict even if each class fits somewhere on its own.
+function bottleneck(campus) {
+  const choices = classes.map((group, i) => rooms.flatMap((_, room) =>
+    conflicts(campus, i, room).length ? [] : [room]));
+  const none = choices.flatMap((list, i) => list.length ? [] : [classes[i].name]);
+  if (none.length) return 'No suitable room for ' + none.join(' or ') + '. Check the requirements with staff.';
+  for (const [i, list] of choices.entries()) {
+    if (list.length !== 1) continue;
+    const other = choices.findIndex((r, j) => j > i && r.length === 1 && r[0] === list[0]);
+    if (other !== -1) {
+      return classes[i].name + ' and ' + classes[other].name + ' both need ' + rooms[list[0]] +
+        '. They cannot use it at the same time. Ask staff for another room or time.';
+    }
+  }
+  return 'There are too few suitable rooms for simultaneous classes. Ask staff about another time.';
 }
 
 function rankPlans(a, b) {
@@ -52,6 +123,7 @@ function rankPlans(a, b) {
 function solve(campus, current = originalRooms) {
   const options = [];
   let examined = 0;
+  if (!validSettings(campus) || !validOrder(current)) return { examined, options };
 
   function assignNext(order) {
     if (order.length < classes.length) {
@@ -76,21 +148,7 @@ function solve(campus, current = originalRooms) {
   return { examined, options: options.sort(rankPlans) };
 }
 
-// A report changes only the reported constraint. Staff still decide which
-// schedule to use. If times disagree, retain the longer trip for review.
-function withReport(campus, report) {
-  const { room, course, type, minutes } = report;
-  if (type === 'closure') {
-    return { ...campus, closed: [...new Set([...campus.closed, room])] };
-  }
-  const next = { ...campus, delays: { ...campus.delays } };
-  if (type === 'lift') next.lift = false;
-  const key = course + '-' + room;
-  const minimum = type === 'lift' ? classes[course].times[room] : journey(campus, course, room);
-  next.delays[key] = Math.max(minimum, campus.delays[key] || 0, minutes);
-  return next;
-}
-
 if (typeof module !== 'undefined') {
-  module.exports = { classes, solve, journey, conflicts, presets, withReport };
+  module.exports = { classes, solve, journey, conflicts, presets, verifiedCampus,
+    canUseOrder, validSettings, bottleneck };
 }

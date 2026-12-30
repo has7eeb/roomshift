@@ -17,7 +17,7 @@ That’s the problem I picked for my solo project at Cosmo Hacks. My idea was pr
 1. Start on **Staff desk** and click **Review room changes**.
 2. Check what happens to History as well as Digital, then click **Approve**.
 3. Switch to **Student view** and choose **Digital**. You should see Commons and a three-minute journey.
-4. Try **Report a barrier**. Go back to **Staff desk** and open **Activity** to see the report.
+4. Try **Report a barrier**. On the staff side, open **Review reports** to verify or reject it. **Reports** is also where staff can resolve a verified problem once it’s fixed.
 
 Both views run in the same tab. Harbour College, the timetable and all the journey times are made up for the demo. Nothing gets sent to a real college.
 
@@ -46,6 +46,16 @@ The [JavaScript solver](dist/solver.js) rules out closed rooms, rooms that are t
 If a few options work, RoomShift picks the one that moves the fewest classes. If there’s a tie, it compares the longest journey first and then the total travel time.
 
 The app uses HTML, CSS, JavaScript and an SVG map. To run the automatic checks, open a terminal in the project folder and run `node test.cjs` with Node.js installed.
+
+## What happens if two reports disagree?
+
+Imagine the lift is out and someone puts four minutes on their report. The step-free detour still takes 13 minutes in the example. Even if staff verify the report, RoomShift keeps the longer time. I wanted the app to show the difference between what a student reports and what staff have checked.
+
+A report waits for staff review before it affects the timetable search. Room changes pause while any report is waiting. A verified delay with no time makes the journey unknown. A lift report without a time uses the example detour. The map hides the route when the room is closed, the journey is unknown or blocked, or the trip is under review.
+
+**Verify** confirms the barrier. **Approve** moves classes. **Resolve** clears that report. If the scenario already has a broken lift, you’ll need to mark it working in **Scenario** as well. Undo checks the old rooms before putting anyone back.
+
+To see this from the start, select **Scenario**, **Normal operations**, then **Apply scenario**. Report a lift outage from Digital and follow it through both views.
 
 ## What I’d improve next
 
