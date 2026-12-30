@@ -2,9 +2,9 @@
 const centres=[[625,155],[625,346],[215,155],[215,346]];
 const paths=[
  'M420 432L330 387L420 342L330 297L420 252L510 207L560 182',
- 'M420 432L510 387L600 342',
+ 'M420 432L510 387L563 360.5',
  'M420 432L330 387L420 342L510 297L420 252L330 207L280 182',
- 'M420 432L330 387L240 342'
+ 'M420 432L330 387L277 360.5'
 ];
 function terrain(){
  let seed=42;
@@ -77,7 +77,7 @@ function terrain(){
   out+=block(x,y,29,10,3,'#adbcb4','#98aba2','#819d95')+block(x,y-4,30,10,3,'#dfae78','#bc8762','#ac7756');
  }
  let stuff=centres.map(([x,y],i)=>[y+35,building(i)]);
- for(let [x,y,n] of [[59,90,6],[88,192,4],[78,354,5],[166,471,5],[788,95,6],[769,192,4],[799,373,5],[671,465,6],[324,51,5],[534,47,5],[420,25,4],[420,85,3],[333,144,2],[506,143,2],[201,258,3],[656,257,3],[361,260,2],[478,253,2],[386,323,1],[420,393,2],[25,265,3],[817,253,4],[319,352,1],[720,35,3],[101,33,4],[541,313,1],[550,452,2],[279,457,3]]){
+ for(let [x,y,n] of [[59,90,6],[88,192,4],[78,354,5],[166,471,5],[788,95,6],[769,192,4],[799,373,5],[671,465,6],[324,51,5],[534,47,5],[420,25,4],[420,85,3],[333,144,2],[506,143,2],[201,258,3],[656,257,3],[361,260,2],[496,271,2],[369,344,1],[420,390,2],[25,265,3],[817,253,4],[319,352,1],[720,35,3],[101,33,4],[541,313,1],[550,452,2],[279,457,3]]){
   for(let i=0;i<n;i++){let X=x+(i-n/2)*19,Y=y+rand()*21;stuff.push([Y,tree(X,Y,.7+rand()*.58,i%3===1)])}
  }
  return out+stuff.sort((a,b)=>a[0]-b[0]).map(a=>a[1]).join('');
@@ -85,9 +85,9 @@ function terrain(){
 const art=terrain();
 function drawMap(dest,visible,labels,danger,selection){
  let color=danger?'#e14d3f':'#008779';
- const d=paths[dest];
+ const d=dest===0&&data.lift?'M420 432L510 387L420 342L510 297L420 252L510 207L560 182':paths[dest];
  const labelpos=[[622,66],[629,283],[211,84],[205,300]];
  const pins=labelpos.map(([x,y],j)=>'<button data-do="room" data-j="'+j+'" class="pin '+(j===dest?(danger?'bad':'good'):'')+'" style="left:'+x/8.4+'%;top:'+y/4.8+'%" aria-label="Room '+letter(j)+', '+rooms[j]+'"><b>'+letter(j)+'</b>'+(labels?'<span>'+rooms[j]+'</span>':'')+(j===0&&!data.lift?icon('alert'):'')+'</button>').join('');
  return '<svg viewBox="0 0 840 480" aria-hidden="true" width="100%" height="100%">'+art+
- (visible?'<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'" stroke="white" stroke-width="10"/><path d="'+d+'" stroke="'+color+'" stroke-width="6" stroke-dasharray="10 9" class="trail"/></g><circle cx="420" cy="432" r="10" stroke="white" stroke-width="4" fill="'+color+'"/><circle cx="'+[560,600,280,240][dest]+'" cy="'+[182,342,182,342][dest]+'" r="8" stroke="white" stroke-width="4" fill="'+color+'"/>':'')+'</svg>'+pins;
+ (visible?'<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'" stroke="white" stroke-width="10"/><path d="'+d+'" stroke="'+color+'" stroke-width="6" stroke-dasharray="10 9" class="trail"/></g><circle cx="420" cy="432" r="10" stroke="white" stroke-width="4" fill="'+color+'"/><circle cx="'+[560,563,280,277][dest]+'" cy="'+[182,360.5,182,360.5][dest]+'" r="8" stroke="white" stroke-width="4" fill="'+color+'"/>':'')+'</svg>'+pins;
 }

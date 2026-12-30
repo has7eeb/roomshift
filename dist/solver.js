@@ -13,7 +13,7 @@ const presets=[
   {name:'Limited capacity',detail:'North Hall has reduced seating during the outage.',lift:false,seats:[26,30,20,16],limit:5}
 ];
 const letter=i=>'ABCD'[i];
-const time=(data,i,j)=>i===0&&j===0&&!data.lift?13:classes[i].times[j];
+const time=(data,i,j)=>i===0&&j===0&&!data.lift?(data.report??13):classes[i].times[j];
 function check(data,i,j){
   const errors=[],t=time(data,i,j);
   if (classes[i].size>data.seats[j]) errors.push('Only '+data.seats[j]+' seats for '+classes[i].size+' students');

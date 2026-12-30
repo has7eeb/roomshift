@@ -23,3 +23,6 @@ for(let cap=14;cap<=34;cap++)for(let spare=14;spare<=34;spare++)for(let limit=2;
  n++;
 }
 console.log('Eight scenario checks and '+n+' configuration comparisons passed.');
+assert.equal(solve({...p[0],report:5}).options[0].moves,0);
+assert.equal(solve({...p[0],report:6}).options[0].moves,2);
+console.log('Student time reports at the threshold and above passed.');

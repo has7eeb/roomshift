@@ -43,6 +43,8 @@ const affected=(schedule=order)=>schedule.map((j,i)=>check(data,i,j).length?i:-1
 const pill=(t,kind='')=>'<span class="pill '+kind+'">'+t+'</span>';
 const stat=(ic,t,v)=>'<div class="stat">'+icon(ic)+'<span>'+t+'</span><strong>'+v+'</strong></div>';
 const title=(ic,t)=>'<div class="subject s'+ic+'">'+icon(ic)+'</div>'+t;
+// Keep scenario changes separate from previews. Only the approval action writes
+// a proposed assignment into the current timetable and session activity.
 function show(h,body,foot=''){
  dialog.innerHTML='<div class="modalhead"><h2 id="dlgTitle">'+h+'</h2>'+ico('close','x','Close')+'</div><div class="modalbody">'+body+'</div>'+(foot?'<div class="modalfoot">'+foot+'</div>':'');
  if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
@@ -60,20 +62,20 @@ function panel(result){
    '<div class="actions">'+btn('cancel','Cancel')+btn('approve','Approve','check','primary')+'</div>';
  }
  if(idle){
-  return pill(icon('ok')+(state.approved?' Changes applied':' All clear'),'safe')+'<h2>'+(state.approved?'Schedule updated':'All routes on time')+'</h2><p>'+(data.lift?'The North Hall lift is in service.':'The North Hall lift is still out of service.')+' All three classes meet the current room and travel requirements.</p><div class="stats">'+stat('people','Students on time','70 / 70')+stat('route','Longest journey',Math.max(...order.map((k,i)=>time(data,i,k)))+' min')+stat('clock','Changeover',data.limit+' min')+'</div>'+
+  return pill(icon('ok')+(state.approved?' Changes applied':' All clear'),'safe')+'<h2>'+(state.approved?'Schedule updated':'All routes on time')+'</h2><p>'+(data.lift?'The North Hall lift is in service.':'The North Hall lift is out of service.')+' All three classes meet the current room and travel requirements.</p><div class="stats">'+stat('people','Students covered','70 / 70')+stat('route','Longest journey',Math.max(...order.map((k,i)=>time(data,i,k)))+' min')+stat('clock','Changeover',data.limit+' min')+'</div>'+
    (state.approved?btn('summary','View class update','list','primary wide')+btn('undo','Undo approval','history','textlink'):btn('outage',data.lift?'Simulate lift outage':'Change scenario',data.lift?'alert':'sliders','primary wide'));
  }
  const no=result.options.length===0;
  let outage=a===0&&!data.lift&&j===0&&late>0;
  const label=no?'No valid move':outage?'Active disruption':'Room conflict';
  let heading=outage?'North Hall lift outage':rooms[j]+' conflict';
- let detail=outage?'The lift in Room A’s building is out of service. Digital needs a step-free route.':check(data,a,j).join('. ')+'.';
+ let detail=data.report&&outage?'Digital reported '+data.report+' minutes to reach Room A without stairs. Staff review is required.':outage?'The lift in Room A’s building is out of service. Digital needs a step-free route.':check(data,a,j).join('. ')+'.';
  return pill(icon('alert')+label,'danger')+'<h2>'+heading+'</h2><p>'+detail+'</p><div class="stats">'+
- stat('laptop',blocked.length===1?'Affected class':'Affected classes',blocked.map(i=>classes[i].name).join(', '))+
- stat('people','Students affected',blocked.reduce((s,i)=>s+classes[i].size,0))+
+ stat(c.icon,blocked.length===1?'Affected class':'Affected classes',blocked.map(i=>classes[i].name).join(', '))+
+ stat('people','Students in class'+(blocked.length>1?'es':''),blocked.reduce((s,i)=>s+classes[i].size,0))+
  stat('route',c.name+' journey',(outage?'<del>4 min</del> ':'')+'<b>'+tm(a,j)+'</b>')+
  stat('clock',late>0?'Arrival delay':'Room capacity',late>0?'<b>+'+late+' min</b>':data.seats[j]+' seats')+
- '</div>'+(no?btn('explain','See why no move fits','list','primary wide'):btn('solve','Find a room swap','swap','primary wide'))+
+ '</div>'+(no?btn('explain','See why no move fits','list','primary wide'):btn('solve',result.options[0]?.moves===1?'Find a new room':'Find a room swap','swap','primary wide'))+
  btn(no?'scenario':'explain',no?'Adjust constraints':'View constraints','','textlink');
 }
 function schedule(s,all){
@@ -94,12 +96,13 @@ function mapView(s){
 function render(){
  const result=solve(data,order),s=preview>=0?result.options[preview].order:order;
  $('nav').innerHTML=['Overview','Timetable','Activity log'].map((t,i)=>btn('nav',t,['grid','calendar','history'][i],'navitem','data-j="'+i+'" '+(i===page?'aria-current="page"':''))).join('');
- const h='<div class="heading"><div><h1>'+['Campus overview','Timetable','Activity log'][page]+'</h1><div class="sub">'+icon('building')+' Harbour College <span></span>'+icon('clock')+windowText()+' changeover</div></div><div class="actions">'+btn('reset','Reset','history')+btn('scenario','Change scenario','sliders','primary')+'</div></div>';
+ const h='<div class="heading"><div><h1>'+['Campus overview','Timetable','Activity log'][page]+'</h1><div class="sub">'+icon('building')+' Harbour College <span></span>'+icon('clock')+windowText()+' changeover</div></div><div class="actions">'+btn('reset','Reset','history')+(page===0?btn('report','Report barrier','alert'):'')+btn('scenario','Change scenario','sliders','primary')+'</div></div>';
  main.innerHTML=h+(page===0?'<div class="dashboard">'+mapView(s)+'<aside class="card">'+panel(result)+'</aside></div>'+schedule(s,false):page===1?schedule(order,true)+
  '<section class="card rooms"><div class="sectionTitle"><h2>Room availability</h2>'+btn('scenario','Edit constraints','sliders','textlink')+'</div>'+rooms.map((r,j)=>btn('room','<span class="letter">'+letter(j)+'</span><strong>'+r+'</strong><span>'+data.seats[j]+' seats</span>'+pill(order.includes(j)?classes[order.indexOf(j)].name:'Available',order.includes(j)?'':'safe')+icon('right'),'','roomrow','data-j="'+j+'"')).join('')+'</section>':
  '<section class="card logs"><div class="sectionTitle"><h2>Session activity</h2>'+btn('logfile','Export log','download')+'</div>'+[...state.logs,{title:'Simulation started',at:'Start',body:'North Hall lift outage · Original timetable loaded.'}].map(e=>'<div class="log">'+icon('history')+'<div><strong>'+e.title+'</strong><p>'+e.body+'</p></div><small>'+e.at+'</small></div>').join('')+'</section>')+
  '<footer>RoomShift <span>·</span> Fictional campus data <span>·</span> '+btn('help','How it works','','textlink')+'</footer>';
  document.body.classList.toggle('isfull',expanded);if(!page)position();
+ const full=$('#map.expanded');$('header').inert=!!full; for(const z of main.querySelectorAll('.heading,aside,.schedule,footer'))z.inert=!!full;
 }
 function explain(){
  const {options,examined}=solve(data,order);
@@ -107,8 +110,17 @@ function explain(){
  rooms.map((r,j)=>'<div class="reason"><strong>'+loc(j)+' · '+data.seats[j]+' seats</strong>'+classes.map((c,i)=>{let fail=check(data,i,j);return '<div class="'+(fail.length?'fail':'pass')+'">'+icon(fail.length?'x':'check')+'<span>'+c.name+' · '+(fail.length?fail.join('. '):tm(i,j)+', fits')+'</span></div>'}).join('')+'</div>').join('')+
  (options.length?'<h3>Valid assignments</h3>'+options.map(({order:o,moves,worst},i)=>btn('choice','<span>'+o.map((j,k)=>classes[k].name+' '+letter(j)).join(' · ')+'<small>'+moves+' moved · longest trip '+worst+' min</small></span>'+icon('right'),'','choice','data-j="'+i+'"')).join(''):'<p>No combination works. Ask staff to review seating or the changeover window.</p>'));
 }
+function report(){
+ show('Report a barrier','<p>Try the student view for Digital’s next class in North Hall. This fictional report updates the simulation only.</p>'+
+ '<form id="reportForm"><div class="reason"><strong>Room A · Lift unavailable</strong><p>Digital · '+windowText()+' changeover</p></div><label class="field">Step-free journey (minutes)<input id="observed" type="number" min="1" max="60" value="'+(data.report||13)+'" required></label><p class="note">Use an example time. No personal details are collected. Reporting this outage restores the original class assignments.</p></form>',btn('close','Cancel')+'<button type="submit" class="primary" form="reportForm">Simulate report</button>');
+ $('#reportForm').onsubmit=e=>{
+  e.preventDefault();
+  const minutes=+$('#observed').value;
+  applyScenario({...data,report:minutes,lift:false,name:'Student report · '+minutes+' min step-free journey to A'});
+ };
+}
 function scenario(){
- show('Change scenario','<p>Select a starting point or adjust the values below. Applying a scenario restores the original room assignments.</p><div class="presetgrid">'+presets.map((m,i)=>btn('preset','<span><strong>'+m.name+'</strong><small>'+m.detail+'</small></span>','','preset','data-j="'+i+'"')).join('')+'</div>'+
+ show('Change scenario','<p>Choose a preset or adjust the values. Applying a scenario resets rooms and restores the standard journey times.</p><div class="presetgrid">'+presets.map((m,i)=>btn('preset','<span><strong>'+m.name+'</strong><small>'+m.detail+'</small></span>','','preset','data-j="'+i+'"')).join('')+'</div>'+
  '<form id="config"><label class="switch"><input id="lift" type="checkbox">North Hall lift in service</label><label class="field">Changeover (minutes)<input id="limit" type="number" min="2" max="15" required></label><h3>Room capacity</h3><div class="seats">'+rooms.map((r,i)=>'<label>'+letter(i)+' · '+r+'<input type="number" min="1" max="100" id="room'+i+'" required></label>').join('')+'</div></form>',btn('close','Cancel')+'<button class="primary" type="submit" form="config">Apply scenario</button>');
  function sync(){
   let i=presets.findIndex(p=>p.lift===$('#lift').checked&&p.limit===+$('#limit').value&&p.seats.every((v,k)=>v===+$('#room'+k).value));
@@ -150,7 +162,7 @@ document.addEventListener('pointerdown',e=>{
 document.addEventListener('pointermove',e=>{if(drag){dx=e.clientX-drag.x;dy=e.clientY-drag.y;position()}});
 for(let k of ['pointerup','pointercancel'])document.addEventListener(k,()=>drag=null);
 window.addEventListener('resize',position);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open){if(expanded){expanded=false;render()}else if($('#layers')&&!$('#layers').hidden){$('#layers').hidden=true;$('.layerbtn').setAttribute('aria-expanded',false)}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open){if(expanded){expanded=false;render();$('.expand button').focus()}else if($('#layers')&&!$('#layers').hidden){$('#layers').hidden=true;$('.layerbtn').setAttribute('aria-expanded',false)}}});
 document.addEventListener('change',e=>{
  if(['route','names'].includes(e.target.id)){
   const name=e.target.id;routeOn=$('#route').checked;labelsOn=$('#names').checked;render();$('#layers').hidden=false;$('.layerbtn').setAttribute('aria-expanded',true);$('#'+name).focus();
@@ -165,15 +177,16 @@ document.addEventListener('click',e=>{
  case 'close':dialog.close();break;
  case 'nav':navigate(j);break;
  case 'timetable':navigate(1);break;
- case 'help':show('How RoomShift works','<p>This simulation uses fictional rooms at Harbour College. No live campus data or personal records are connected.</p><h3>Try the lift outage</h3><p>Digital needs step-free access. With the lift out, the journey to A takes 13 minutes. Select Find a room swap, review the new assignments and approve or cancel the move.</p><h3>Explore other scenarios</h3><p>Change seating, changeover time or lift availability. Limited capacity shows how the system handles a conflict with no solution. Select a building or class for its constraints.</p><h3>What the map means</h3><p>The dotted line illustrates a class journey. Times come from a fixed table of the longer incoming or outgoing trip for each class and room. The drawing is not a navigation guide. Staff must verify actual routes and facilities.</p><p>Approvals only change this demo. Activity stays in this tab when browser storage is available.</p>',btn('close','Got it','','primary'));break;
+ case 'help':show('How RoomShift works','<p>This simulation uses fictional rooms at Harbour College. No live campus data or personal records are connected.</p><h3>Try the lift outage</h3><p>Digital needs step-free access. With the lift out, the journey to A takes 13 minutes. Select Find a room swap, review the new assignments and approve or cancel the move.</p><h3>Explore other scenarios</h3><p>Change seating, changeover time or lift availability. Limited capacity shows how the system handles a conflict with no solution. Select a building or class for its constraints.</p><h3>What the map means</h3><p>The line illustrates a class journey. Times use the longer incoming or outgoing trip for each class and room. Report barrier lets you change Digital’s step-free time to A. The drawing is not a navigation guide. Staff must verify actual routes and facilities.</p><p>Approvals only change this demo. Activity stays in this tab when browser storage is available.</p>',btn('close','Got it','','primary'));break;
  case 'reset':show('Reset simulation?','<p>Restore the initial lift outage, class assignments and map. This clears the activity log for this tab.</p>',btn('close','Cancel')+btn('confirmReset','Reset simulation','history','primary'));break;
  case 'confirmReset':state=def();data=state.data;order=state.order;routeOn=labelsOn=true;dx=dy=0;zoom=1;try{sessionStorage.removeItem('roomshift1')}catch{}dialog.close();navigate(0);notice('Original scenario restored');break;
+ case 'report':report();break;
  case 'scenario':scenario();break;
  case 'preset':$('#config').fill(presets[j]);break;
  case 'outage':if(data.lift)applyScenario({...data,lift:false,name:'Lift outage'});else scenario();break;
  case 'solve':case 'choice':
   dialog.close();if(state.approved||!affected().length){notice('All current assignments are valid');return}
-  preview=act==='choice'?j:0;page=0;expanded=false;routeOn=true;zoom=1;dx=dy=0;render();break;
+  preview=act==='choice'?j:0;page=0;expanded=false;routeOn=true;zoom=1;dx=dy=0;render();$('aside').setAttribute('tabindex','-1');$('aside').focus({preventScroll:true});break;
  case 'explain':explain();break;
  case 'cancel':preview=-1;render();break;
  case 'approve':{
