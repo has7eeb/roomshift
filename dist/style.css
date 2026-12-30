@@ -134,18 +134,19 @@ h1 {
   background: #d4ebdc;
   border-color: #d9e4df;
   isolation: isolate;
-  container-type: size;
-  touch-action: none;
-  cursor: grab;
+  touch-action: pan-y;
+  cursor: auto;
 }
-#map:active { cursor: grabbing; }
+#map.can-pan { cursor: grab; touch-action: none; }
+#map.can-pan:active { cursor: grabbing; }
 #scene {
-  width: min(100cqw,175cqh);
+  width: 100%;
   aspect-ratio: 1.75;
   position: absolute;
   left: 50%;
   top: 50%;
   transform-origin: center;
+  transform: translate(-50%, -50%);
   user-select: none;
 }
 #scene>svg {

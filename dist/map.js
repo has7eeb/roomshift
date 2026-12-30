@@ -70,18 +70,46 @@ function campusMap(schedule, course) {
   </section>`;
 }
 
+// Keep the illustration, route and room buttons on the same 840 × 480 canvas.
+// A hidden tab or panel can have no size yet. Measure again when it opens.
+function fitScene(width, height) {
+  if (width <= 0 || height <= 0) return null;
+  const scale = Math.min(width / 840, height / 480);
+  return { width: 840 * scale, height: 480 * scale };
+}
+
+const mapObserver = typeof ResizeObserver === 'function'
+  ? new ResizeObserver(positionMap)
+  : null;
+
+function mountMap() {
+  // Each view change replaces the map element.
+  mapObserver?.disconnect();
+  mapObserver?.observe($('#map'));
+  positionMap();
+}
+
 function positionMap() {
   const map = $('#map');
   const scene = $('#scene');
-  if (!map) return;
+  if (!map || !scene) return;
   const { zoom } = mapState;
+  const width = map.clientWidth;
+  const height = map.clientHeight;
+  const size = fitScene(width, height);
+  if (!size) return;
+
+  scene.style.width = size.width + 'px';
+  scene.style.height = size.height + 'px';
+
   function clamp(value, content, frame) {
     const edge = Math.max(0, (content * zoom - frame) / 2);
     return Math.max(-edge, Math.min(edge, value));
   }
-  mapState.x = clamp(mapState.x, scene.offsetWidth, map.clientWidth);
-  mapState.y = clamp(mapState.y, scene.offsetHeight, map.clientHeight);
+  mapState.x = clamp(mapState.x, size.width, width);
+  mapState.y = clamp(mapState.y, size.height, height);
   scene.style.transform = `translate(-50%,-50%) translate(${mapState.x}px,${mapState.y}px) scale(${zoom})`;
+  map.classList.toggle('can-pan', zoom > 1);
   map.style.setProperty('--zoom', zoom);
   $('[data-action="minus"]').disabled = zoom <= 1;
   $('[data-action="plus"]').disabled = zoom >= 2.5;
@@ -95,7 +123,7 @@ function resetCamera() {
 let dragStart;
 document.addEventListener('pointerdown', event => {
   const map = event.target.closest('#map');
-  if (!map || event.target.closest('button, .maptools')) return;
+  if (!map || mapState.zoom <= 1 || event.target.closest('button, .maptools')) return;
   dragStart = { x: event.clientX - mapState.x, y: event.clientY - mapState.y };
   map.setPointerCapture(event.pointerId);
 });

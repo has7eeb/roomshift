@@ -73,3 +73,38 @@ for (let hall = 14; hall <= 34; hall++) {
   }
 }
 console.log(comparisons + ' capacity and travel time comparisons passed.');
+// A hidden panel can report zero size on first load. Replay the resize
+// notification with the route hidden, so no SVG can size the scene for us.
+const fs = require('node:fs');
+const vm = require('node:vm');
+let onResize;
+const panel = {
+  clientWidth: 0, clientHeight: 0,
+  style: { setProperty() {} },
+  classList: { toggle() {} }
+};
+const scene = { style: {} };
+const page = {
+  $: selector => ({ '#map': panel, '#scene': scene }[selector] || {}),
+  document: { addEventListener() {} },
+  window: { addEventListener() {} },
+  ResizeObserver: class {
+    constructor(callback) { onResize = callback; }
+    observe(target) { assert.equal(target, panel); }
+    disconnect() {}
+  }
+};
+vm.runInNewContext(fs.readFileSync(__dirname + '/dist/map.js', 'utf8'), page);
+page.mountMap();
+assert.equal(scene.style.width, undefined);
+for (const [width, height] of [[850, 460], [282, 256], [740, 430], [1024, 360], [320, 650]]) {
+  panel.clientWidth = width;
+  panel.clientHeight = height;
+  onResize();
+  const w = parseFloat(scene.style.width);
+  const h = parseFloat(scene.style.height);
+  assert.ok(w > 0 && h > 0 && w <= width + 0.01 && h <= height + 0.01);
+  assert.ok(Math.abs(w / h - 1.75) < 0.001);
+  assert.ok(Math.abs(width - w) < 0.01 || Math.abs(height - h) < 0.01);
+}
+console.log('Hidden map and five resize checks passed.');

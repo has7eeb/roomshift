@@ -197,5 +197,5 @@ function render() {
   for (const element of document.querySelectorAll('header,.heading,.classpicker,aside,.schedule,footer')) {
     element.inert = mapState.expanded;
   }
-  positionMap();
+  mountMap();
 }
