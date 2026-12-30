@@ -1,6 +1,6 @@
 # RoomShift
 
-You’ve got five minutes to get to your next lesson. The lift’s broken and the only step-free route takes 13 minutes. What are you meant to do?
+You’ve got five minutes to get to your next lesson. The lift’s broken and the quickest step-free route takes 13 minutes. What are you meant to do?
 
 That’s the problem I picked for my solo project at Cosmo Hacks. My idea was pretty simple. What if the college could move the lesson instead?
 
@@ -37,21 +37,35 @@ History now has a longer walk, but they can still get there within five minutes.
 
 To see how close this is, go to **Scenario**, choose **Limited capacity** and click **Apply scenario**. North Hall loses just two seats. History has 28 students and now only 26 would fit, so the swap stops working. You can see exactly why under **See why no rooms fit**.
 
+## Try closing a path
+
+1. Choose **Scenario → Normal operations → Apply scenario**. Digital takes four minutes to reach North Hall with the lift working. Click another route below the map, then **Directions** to see the difference.
+2. Open **Paths**, tick **Media arcade** and choose **Update paths**. Digital can get to the lesson in five minutes. Click **After class** and you’ll see why the room still fails. Getting to the Media centre takes six minutes.
+3. Try the **Lift and ramp closed** scenario. Digital can’t use the stairs, so there’s no step-free route to North Hall. History can still use the stairs. Close **North stairs** too and the swap stops working.
+
 ## How it works
+
+I split the problem into two questions. How long does each journey take? Which rooms can everyone actually use?
+
+The [campus graph](dist/routes.js) has 14 places and 18 links across two floors. Each link has a time in minutes. I used Dijkstra’s algorithm to find the quickest open route. It keeps the best time it’s found to each place and remembers how it got there. That gives me the directions and the line on the map. Digital needs step-free access, so the search skips stairs for that class.
+
+Each class starts and finishes somewhere different. RoomShift checks both trips because getting to one lesson on time doesn’t help if you’re late for the next one. The buttons above the map show the quickest times. The cards underneath let you compare another route without changing the timetable.
 
 I kept the example small enough to check by hand. Three classes and four rooms give 24 possible ways to put each class in a different room.
 
 The [JavaScript solver](dist/solver.js) rules out closed rooms, rooms that are too small and rooms without the equipment a class needs. It checks the longer trip into or out of each lesson. If the time is unknown or over the limit, that option is out.
 
-If a few options work, RoomShift picks the one that moves the fewest classes. If there’s a tie, it compares the longest journey first and then the total travel time.
+If a few options work, RoomShift picks the one that moves the fewest classes. If there’s a tie, it compares the longest journey first and then the sum of the three classes’ longest trips.
 
 The app uses HTML, CSS, JavaScript and an SVG map. To run the automatic checks, open a terminal in the project folder and run `node test.cjs` with Node.js installed.
+
+The tests also list every simple route on this small graph and compare the quickest two with the search results. They check both lift states, every single path closure and every pair of closures, as well as all paths being open or closed.
 
 ## What happens if two reports disagree?
 
 Imagine the lift is out and someone puts four minutes on their report. The step-free detour still takes 13 minutes in the example. Even if staff verify the report, RoomShift keeps the longer time. I wanted the app to show the difference between what a student reports and what staff have checked.
 
-A report waits for staff review before it affects the timetable search. Room changes pause while any report is waiting. A verified delay with no time makes the journey unknown. A lift report without a time uses the example detour. The map hides the route when the room is closed, the journey is unknown or blocked, or the trip is under review.
+A report waits for staff review before it affects the timetable search. Room changes pause while any report is waiting. A verified delay with no time makes the journey unknown. A lift report without a time triggers a search for an open route. If a confirmed delay was for a path that changes, it goes back to staff for review. The map hides the route when the room is closed, the journey is unknown or blocked, or the trip is under review.
 
 **Verify** confirms the barrier. **Approve** moves classes. **Resolve** clears that report. If the scenario already has a broken lift, you’ll need to mark it working in **Scenario** as well. Undo checks the old rooms before putting anyone back.
 

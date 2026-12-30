@@ -67,13 +67,20 @@ function submitReport(session, course, type, minutes) {
   return report;
 }
 
-// The estimate for a lift journey may be stale once the lift changes state.
-// Flag it for rechecking rather than applying it to a different route.
-function reviewChangedRoute(session, oldLift) {
-  if (session.campus.lift === oldLift) return [];
-  const reopened = session.reports.filter(r => r.status === 'verified' && r.type === 'delay' &&
-    r.room === northHall && classes[r.course].stepFree);
-  for (const r of reopened) r.status = 'pending';
+// Recheck a delay if either of the two paths it described has changed.
+// Changing seats or blocking an unrelated walkway leaves the report alone.
+function pathSignature(campus, report) {
+  return [false, true].map(outgoing => {
+    const path = routing.route(campus, classes[report.course], report.room, outgoing)[0];
+    return path ? path.steps.map(step => step.edge.id).join('/') : '-';
+  }).join('|');
+}
+
+function reviewChangedRoute(session, before) {
+  const after = session.campus;
+  const reopened = session.reports.filter(report => report.status === 'verified' &&
+    report.type === 'delay' && pathSignature(before, report) !== pathSignature(after, report));
+  for (const report of reopened) report.status = 'pending';
   return reopened;
 }
 
@@ -83,9 +90,9 @@ function decideReport(session, id, status) {
   const allowed = report.status === 'pending' && ['verified', 'rejected'].includes(status) ||
     report.status === 'verified' && status === 'resolved';
   if (!allowed) return false;
-  const oldLift = session.campus.lift;
+  const before = session.campus;
   report.status = status;
-  return reviewChangedRoute(session, oldLift);
+  return reviewChangedRoute(session, before);
 }
 
 function previewReport(session, report) {
@@ -99,14 +106,14 @@ function previewReport(session, report) {
 
 function changeSettings(session, settings, fresh) {
   if (!validSettings(settings)) return false;
-  const oldLift = session.campus.lift;
+  const before = session.campus;
   if (fresh) {
     session.order = originalRooms;
     session.previous = null;
     session.reports = [];
   }
   session.settings = settings;
-  return reviewChangedRoute(session, oldLift);
+  return reviewChangedRoute(session, before);
 }
 
 function planAllowed(session, order) {

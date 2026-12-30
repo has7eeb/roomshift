@@ -3,7 +3,8 @@ const locationName = room => letter(room) + ' · ' + rooms[room];
 function duration(course, room) {
   if (state.campus.closed.includes(room)) return 'Closed';
   if (state.campus.blocked.includes(course + '-' + room)) return 'No route';
-  const minutes = journey(state.campus, course, room);
+  const { minutes, issue } = travel(state.campus, course, room);
+  if (issue?.startsWith('No ')) return 'No route';
   return minutes === null ? 'Unknown' : minutes + ' min';
 }
 const windowText = () => '10:00–10:' + String(state.campus.limit).padStart(2, '0');
@@ -73,7 +74,7 @@ function issuePanel(affected, results) {
   const room = state.order[course];
   const { campus } = state;
   const closed = campus.closed.includes(room);
-  const minutes = journey(campus, course, room);
+  const { minutes, incoming, outgoing } = travel(campus, course, room);
   const late = minutes > campus.limit;
   const outage = !campus.lift && room === northHall && classes[course].stepFree && late;
   const reason = closed ? 'room closed' : minutes === null ? 'access issue' :
@@ -93,6 +94,8 @@ function issuePanel(affected, results) {
     ${late && !closed && affected.length === 1 ? travelBar(minutes, campus.limit) : ''}
     <div class="stats">
       ${detail('book', affected.length > 1 ? 'Classes' : 'Class', affected.map(i => classes[i].name).join(', '))}
+      ${affected.length === 1 && minutes !== null ? detail('route', 'To class / after class',
+        incoming.minutes + ' / ' + outgoing.minutes + ' min') : ''}
       ${detail('people', 'Students in class' + (affected.length > 1 ? 'es' : ''), count)}
     </div>
     ${possible ? button('solve', 'Review room changes', 'swap', 'primary wide')
@@ -105,11 +108,14 @@ function reviewPanel(plan, results) {
   const changes = plan.order.map((room, i) => {
     const from = state.order[i];
     const name = classes[i].name;
+    const incoming = travel(state.campus, i, room).incoming;
+    const connector = incoming.steps.find(step => step.edge.kind !== 'path');
     if (room === from) return detail(classes[i].icon, name, 'Keep ' + letter(room));
     return `<div class="transition">
       <div><strong>${name}</strong><span>${letter(from)} → ${letter(room)}</span></div>
       <div><small>${rooms[from]} → ${rooms[room]}</small>
         <small>${duration(i, from)} → ${duration(i, room)}</small></div>
+      ${connector ? `<small>To class via ${connector.edge.name}</small>` : ''}
     </div>`;
   }).join('');
   const label = plan.moves === 1 ? 'Move one class' : 'Move ' + plan.moves + ' classes';
@@ -155,7 +161,7 @@ function studentPanel() {
     <div class="stats">
       ${detail('pin', 'Room', locationName(room))}
       ${detail('clock', 'Changeover', windowText())}
-      ${detail('route', 'Estimated trip', pending ? 'Under review' : duration(selectedClass, room))}
+      ${detail('route', 'Longest trip', pending ? 'Under review' : duration(selectedClass, room))}
       ${latest ? detail('list', 'Report #' + latest.id, reportStates[latest.status]) : ''}
     </div>
     <p class="note">This demo shares updates between views in this tab only.</p>
@@ -175,7 +181,7 @@ function timetable(schedule) {
       <td>${status}</td><td>${icon('right')}</td></tr>`;
   }).join('');
   return `<div class="tablewrap"><table>
-    <thead><tr><th>Class</th><th>Room</th><th>Students</th><th>Travel time</th><th>Status</th><th aria-label="Details"></th></tr></thead>
+    <thead><tr><th>Class</th><th>Room</th><th>Students</th><th>Longest trip</th><th>Status</th><th aria-label="Details"></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 
@@ -209,7 +215,7 @@ function render() {
   const results = solve(state.campus, state.order);
   const schedule = proposal?.order || state.order;
   const pending = pendingReports(state);
-  const focusClass = studentView ? selectedClass : pending.at(-1)?.course ?? affected[0] ?? 0;
+  const focusClass = studentView ? selectedClass : mapState.course ?? pending.at(-1)?.course ?? affected[0] ?? 0;
   let panel;
   if (studentView) panel = studentPanel();
   else if (pending.length) panel = pendingPanel();
@@ -227,7 +233,7 @@ function render() {
     <footer>Fictional campus · Local demo ${button('help', 'How it works', '', 'textlink')}
     ${studentView ? '' : button('reset', 'Reset demo', 'history', 'textlink')}</footer>`;
   document.body.classList.toggle('isfull', mapState.expanded);
-  for (const element of document.querySelectorAll('header,.heading,.classpicker,aside,.schedule,footer')) {
+  for (const element of document.querySelectorAll('header,.heading,.classpicker,.routebar,.routeinfo,aside,.schedule,footer')) {
     element.inert = mapState.expanded;
   }
   mountMap();

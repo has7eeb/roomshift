@@ -64,6 +64,7 @@ function updateSchedule(order, title) {
   });
   state.previous = proposal ? state.order : null;
   state.order = order;
+  resetRoute();
   proposal = null;
   record(title, changes.join(' · '));
   refresh(title);
@@ -73,6 +74,7 @@ function preview(index) {
   if (pendingReports(state).length) return reportDesk();
   proposal = solve(state.campus, state.order).options[index];
   if (!proposal) return;
+  resetRoute();
   resetCamera();
   mapState.route = true;
   showRooms = false;
@@ -81,6 +83,7 @@ function preview(index) {
 
 function switchView(student) {
   studentView = student;
+  resetRoute();
   proposal = null;
   resetCamera();
   refresh('', student ? '[data-action="student"]' : '[data-action="staff"]');
@@ -105,11 +108,13 @@ function exportSchedule() {
     const issues = conflicts(state.campus, i, room);
     const waiting = waitingForReview(state, i, room);
     const status = waiting ? 'Pending review' : issues.length ? 'At risk' : 'On time';
-    const time = waiting ? '' : journey(state.campus, i, room) ?? '';
+    const trip = travel(state.campus, i, room);
+    const time = waiting ? '' : trip.minutes ?? '';
     return [proposal ? 'Draft' : 'Current', group.name, letter(room), rooms[room], group.size,
-      time, state.campus.limit, status, issues.join(' / ')].join(',');
+      time, state.campus.limit, status, issues.join(' / '),
+      waiting ? '' : trip.incoming?.minutes ?? '', waiting ? '' : trip.outgoing?.minutes ?? ''].join(',');
   });
-  const header = 'Version,Class,Room,Building,Students,Travel (min),Changeover (min),Status,Issues';
+  const header = 'Version,Class,Room,Building,Students,Travel (min),Changeover (min),Status,Issues,Fastest to class (min),Fastest after class (min)';
   download([header, ...lines].join('\r\n'), proposal ? 'proposal.csv' : 'timetable.csv', 'text/csv');
 }
 
@@ -136,6 +141,7 @@ const actions = {
   student: () => switchView(true),
   pick(id) {
     selectedClass = id;
+    resetRoute();
     resetCamera();
     refresh('', `[data-action="pick"][data-id="${id}"]`);
   },
@@ -159,10 +165,26 @@ const actions = {
   class: inspectClass,
   explain,
   settings: editScenario,
+  steps: showDirections,
+  paths: editPaths,
+  leg(id) {
+    mapState.outgoing = Boolean(id);
+    mapState.option = 0;
+    mapState.route = true;
+    resetCamera();
+    refresh('', `[data-action="leg"][data-id="${id}"]`);
+  },
+  path(id) {
+    mapState.option = id;
+    mapState.route = true;
+    resetCamera();
+    refresh('', `[data-action="path"][data-id="${id}"]`);
+  },
   preset: id => $('#config').loadPreset(id),
   solve: () => preview(0),
   choose: preview,
   cancel() {
+    resetRoute();
     proposal = null;
     refresh('Preview cancelled');
   },
@@ -223,6 +245,14 @@ document.addEventListener('click', event => {
 
 document.addEventListener('change', event => {
   const key = event.target.id;
+  if (key === 'mapClass') {
+    resetRoute();
+    mapState.course = Number(event.target.value);
+    mapState.route = true;
+    resetCamera();
+    refresh('', '#mapClass');
+    return;
+  }
   if (key !== 'route' && key !== 'labels') return;
   mapState[key] = event.target.checked;
   render();

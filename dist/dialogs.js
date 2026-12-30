@@ -46,6 +46,7 @@ function reportBarrier() {
     const report = submitReport(state, selectedClass, form.elements.type.value, minutes);
     if (!report) return;
     proposal = null;
+    resetRoute();
     record('Report received', reportSummary(report));
     refresh();
     showDialog('Awaiting staff review',
@@ -72,7 +73,8 @@ function reportCard(r) {
   let consequence = after === null ? 'Travel unavailable or unknown' : 'Journey after verification · ' + after + ' min';
   if (r.type === 'closure') consequence = 'This room will be unavailable for every class.';
   if (r.type === 'blocked') consequence = 'This class will need an alternative room.';
-  if (r.type === 'lift') consequence += '. Step-free access to North Hall requires a detour.';
+  if (r.type === 'lift') consequence += campus.paths?.includes('ramp') ?
+    '. The garden ramp is closed too.' : '. Step-free access depends on the garden ramp.';
   if (recheck) consequence += ' Review the earlier travel estimate again.';
   if (r.minutes !== null && after > r.minutes) consequence += ' The longer time takes priority.';
   const presetRestriction = (r.type === 'lift' && !state.settings.lift) ||
@@ -107,6 +109,7 @@ function reviewReport(id, status) {
   if (!reopened) return;
   proposal = null;
   const report = state.reports.find(r => r.id === id);
+  resetRoute();
   record(reportStates[status], reportSummary(report));
   recordRechecks(reopened);
   refresh('Report #' + id + ' · ' + reportStates[status]);
@@ -132,6 +135,7 @@ function editScenario() {
     <form id="config">
       <label class="switch"><input id="lift" type="checkbox">North Hall lift working</label>
       <label class="field">Changeover in minutes<input id="limit" type="number" min="2" max="15" required></label>
+      <p id="closedPaths"></p>
       <h3>Room capacity</h3><div class="seats">${fields}</div>
 
     </form>`;
@@ -144,6 +148,8 @@ function editScenario() {
     chosen = id;
     const settings = id === null ? state.settings : presets[id];
     $('#lift').checked = settings.lift;
+    const blocked = editablePaths.filter(edge => settings.paths?.includes(edge.id));
+    $('#closedPaths').textContent = blocked.length ? 'Closed paths · ' + blocked.map(edge => edge.name).join(', ') : '';
     $('#limit').value = settings.limit;
     rooms.forEach((_, room) => {
       $('#seats' + room).value = settings.seats[room];
@@ -159,6 +165,7 @@ function editScenario() {
     const settings = {
       limit: $('#limit').valueAsNumber,
       lift: $('#lift').checked,
+      paths: (chosen === null ? state.settings : presets[chosen]).paths || [],
       seats: rooms.map((_, i) => $('#seats' + i).valueAsNumber),
       closed: rooms.flatMap((_, i) => $('#closed' + i).checked ? [i] : [])
     };
@@ -169,8 +176,11 @@ function editScenario() {
     showRooms = false;
     const description = (settings.lift ? 'Lift working' : 'Lift out') + ' · ' +
       settings.limit + ' min changeover · Seats ' + settings.seats.join(', ') +
-      (settings.closed.length ? ' · Closed ' + settings.closed.map(letter).join(', ') : '');
+      (settings.closed.length ? ' · Closed ' + settings.closed.map(letter).join(', ') : '') +
+      (settings.paths.length ? ' · Paths closed · ' + editablePaths.filter(edge =>
+        settings.paths.includes(edge.id)).map(edge => edge.name).join(', ') : '');
     record(chosen === null ? 'Constraints edited' : presets[chosen].name, description);
+    resetRoute();
     resetCamera();
     refresh('Scenario updated');
   };
@@ -241,7 +251,7 @@ function help() {
   showDialog('Who is RoomShift for?', `<p>RoomShift helps colleges keep students in class when a lift fails, a room closes or a journey takes too long.</p>
     <h3>Students</h3><p>Choose Student view, pick your class and report a barrier. Switch back after staff approve a move to check your room.</p>
     <h3>Timetabling and support staff</h3><p>In Reports, verify or reject each student report. Compare room changes and approve a move. Resolve reports when the problem is fixed. An empty room can still be too small. The Science class always needs the lab.</p>
-    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. A verified estimate can extend a known trip. It cannot shorten it. A delay without an estimate leaves the trip unverified. A lift outage uses a modelled detour.</p>
+    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. A verified estimate can extend a known trip. It cannot shorten it. A delay without an estimate leaves the trip unverified. The map compares the fastest paths before and after class. Choose Directions for each step. Use Paths to block a walkway or Scenario to change lift access. The search skips stairs for Digital and rules out a room if either trip is impossible.</p>
     <p>No real notices are sent. Staff must verify access and travel times before any real room change.</p>`,
     button('close', 'Got it', '', 'primary'));
 }

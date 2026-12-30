@@ -238,3 +238,130 @@ run("actions.confirm()");
 assert.equal(run('state.reports.length'), 0);
 assert.match(main(), /North Hall lift outage/);
 console.log('Report preview, independent resolution, unavailable routes, CSV and reset passed.');
+
+// Independently enumerate all simple paths on the small demo graph. This
+// cross-checks Dijkstra, parallel connectors and the runner-up, including ties.
+const { classes, travel } = require('./dist/solver.js');
+const { route, links, nodes, roomIds } = require('./dist/routes.js');
+assert.equal(new Set(links.map(edge => edge.id)).size, links.length);
+for (const edge of links) {
+  assert.ok(Number.isFinite(edge.minutes) && edge.minutes > 0);
+  assert.equal(nodes[edge.from].floor !== nodes[edge.to].floor, edge.kind !== 'path');
+}
+function allPaths(start, end, group, campus) {
+  const paths = [];
+  function visit(id, seen, used, minutes) {
+    if (id === end) {
+      paths.push({ key: used.join('/'), minutes });
+      return;
+    }
+    if (seen.length && roomIds.includes(id)) return;
+    for (const edge of links) {
+      if (edge.from !== id && edge.to !== id) continue;
+      if (campus.paths.includes(edge.id) || (!campus.lift && edge.kind === 'lift')) continue;
+      if (group.stepFree && edge.kind === 'stairs') continue;
+      const to = id === edge.from ? edge.to : edge.from;
+      if (!seen.includes(to)) visit(to, [...seen, id], [...used, edge.id], minutes + edge.minutes);
+    }
+  }
+  visit(start, [], [], 0);
+  return paths.sort((a, b) => a.minutes - b.minutes);
+}
+
+const ids = links.filter(edge => edge.kind !== 'lift').map(edge => edge.id);
+const closures = [[], ids];
+ids.forEach((id, i) => {
+  closures.push([id]);
+  for (const other of ids.slice(i + 1)) closures.push([id, other]);
+});
+let checks = 0;
+for (const lift of [true, false]) {
+  for (const paths of closures) {
+    const campus = { ...normal, lift, paths };
+    const times = classes.map((group, i) => roomIds.map((room, r) => {
+      const legs = [false, true].map(outgoing => {
+        const start = outgoing ? room : group.before;
+        const end = outgoing ? group.after : room;
+        const expected = allPaths(start, end, group, campus);
+        const actual = route(campus, group, r, outgoing, true);
+        assert.deepEqual(actual.slice(0, 2).map(p => p.minutes), expected.slice(0, 2).map(p => p.minutes));
+        assert.deepEqual(route(campus, group, r, outgoing)[0], actual[0]);
+        const unique = new Set();
+        for (const path of actual) {
+          const key = path.steps.map(step => step.edge.id).join('/');
+          assert.ok(!unique.has(key));
+          unique.add(key);
+          assert.ok(expected.some(p => p.key === key && p.minutes === path.minutes));
+          let at = start;
+          for (const step of path.steps) {
+            assert.equal(at, step.from);
+            assert.ok([step.edge.from, step.edge.to].includes(step.to));
+            at = step.to;
+          }
+          assert.equal(at, end);
+        }
+        checks++;
+        return expected[0]?.minutes ?? Infinity;
+      });
+      const worst = Math.max(...legs);
+      assert.equal(journey(campus, i, r), Number.isFinite(worst) ? worst : null);
+      return worst;
+    }));
+    // For the default seats, only ABC and BAC can ever qualify.
+    const valid = [[0,1,2], [1,0,2]].filter(order => order.every((r, i) => times[i][r] <= 5));
+    assert.deepEqual(solve(campus).options.map(option => option.order), valid);
+  }
+}
+console.log(checks + ' route comparisons passed, including all single and paired path closures with both lift states.');
+
+const isolated = { ...normal, paths: ['southWest', 'arcade'] };
+assert.ok(route(isolated, classes[0], 0)[0]);
+assert.equal(travel(isolated, 0, 0).issue, 'No step-free route after class');
+checkScenario(isolated, 0);
+checkScenario({ ...outage, paths: ['stairs'] }, 0);
+checkScenario({ ...outage, paths: ['ramp'] }, 1, [1,0,2]);
+const noArcade = { ...normal, paths: ['arcade'], limit: 5 };
+const borderline = travel(noArcade, 0, 0);
+assert.equal(borderline.incoming.minutes, 5);
+assert.equal(borderline.outgoing.minutes, 6);
+checkScenario(noArcade, 1, [1,0,2]);
+checkScenario({ ...noArcade, limit: 6 }, 2, [0,1,2]);
+assert.equal(validSettings({ ...normal, paths: ['missing'] }), false);
+assert.equal(validSettings({ ...normal, paths: ['lift'] }), false);
+assert.equal(validSettings({ ...normal, paths: 'stairs' }), false);
+assert.equal(journey({ ...normal, paths: ['ramp'], lift: false, delays: {'0-0': 1} }, 0, 0), null);
+
+run("actions.confirm(); actions.settings(); $('#config').loadPreset(1)");
+run("$('#limit').valueAsNumber=5; presets[1].seats.forEach((v,i)=>$('#seats'+i).valueAsNumber=v); $('#config').onsubmit({preventDefault(){}})");
+assert.match(main(), /North Hall lift/);
+const line = () => main().match(/<path d="([^"]+)"[^>]+class="trail"/)?.[1];
+const direct = line();
+run('actions.path(2); actions.steps()');
+assert.notEqual(line(), direct);
+assert.match(element('dialog').innerHTML, /Garden ramp/);
+assert.match(element('dialog').innerHTML, /Level 1/);
+assert.equal(run('journey(state.campus,0,0)'), 4);
+run('actions.leg(1); actions.steps()');
+assert.match(main(), /North Hall \(L1\) → Media centre/);
+assert.match(element('dialog').innerHTML, /Ground floor/);
+assert.ok(line().startsWith('M560 182'));
+run("actions.paths(); $('#block-ramp').checked=true; $('#paths').onsubmit({preventDefault(){}})");
+assert.equal(run('state.settings.paths.join()'), 'ramp');
+assert.equal(line(), direct);
+run("submitReport(state,0,'lift',null); reviewReport(1,'verified')");
+assert.equal(line(), undefined);
+assert.match(main(), /No step-free route/);
+run('actions.solve(); mapState.course=1; render()');
+assert.match(main(), /North stairs/);
+run("actions.paths(); $('#block-stairs').checked=true; $('#paths').onsubmit({preventDefault(){}})");
+assert.equal(run('proposal'), null);
+assert.equal(run('restoreSession().settings.paths.length'), 2);
+assert.match(main(), /No valid move/);
+run("actions.confirm(); submitReport(state,0,'delay',18); reviewReport(1,'verified')");
+run("changeSettings(state,{...presets[0],paths:['studio']},false)");
+assert.equal(run('state.reports[0].status'), 'verified');
+run("changeSettings(state,{...presets[0],paths:['arcade']},false); render()");
+assert.equal(run('state.reports[0].status'), 'pending');
+assert.equal(line(), undefined);
+assert.equal(run('journey(state.campus,0,0)'), 15);
+console.log('Leg selection, alternatives, route rechecks, closures, draft cancellation and saved settings passed.');

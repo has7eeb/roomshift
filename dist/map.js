@@ -1,11 +1,12 @@
 // A schematic isometric campus. Screen coordinates are illustrations, not survey data.
-const paths = [
- 'M420 432L330 387L420 342L330 297L420 252L510 207L560 182',
- 'M420 432L510 387L563 360.5',
- 'M420 432L330 387L420 342L510 297L420 252L330 207L280 182',
- 'M420 432L330 387L277 360.5'
-];
-const mapState = { zoom: 1, x: 0, y: 0, expanded: false, route: true, labels: true };
+const mapState = {
+  zoom: 1, x: 0, y: 0, expanded: false, route: true, labels: true,
+  course: null, outgoing: false, option: 0, focus: 0
+};
+
+function resetRoute() {
+  Object.assign(mapState, { course: null, outgoing: false, option: 0 });
+}
 
 function buildingPins(destination, atRisk) {
   const sites = [[622, 65], [629, 281], [211, 80], [205, 287]];
@@ -25,34 +26,51 @@ function buildingPins(destination, atRisk) {
   }).join('');
 }
 
-function journeyLine(room, atRisk, course) {
-  const colour = atRisk ? '#db4935' : '#00796f';
-  const path = room === northHall && (state.campus.lift || !classes[course].stepFree)
-    ? 'M420 432L510 387L420 342L510 297L420 252L510 207L560 182'
-    : paths[room];
-  const [x, y] = [[560, 182], [563, 360.5], [280, 182], [277, 360.5]][room];
-  return `<svg viewBox="0 0 840 480" width="100%" height="100%" aria-hidden="true">
-    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="${path}" stroke="white" stroke-width="11"/>
-      <path d="${path}" stroke="${colour}" stroke-width="6" stroke-dasharray="10 9" class="trail"/>
+function journeyLine(path, atRisk) {
+  const colour = atRisk ? '#cf4230' : '#00796f';
+  const start = routing.nodes[path.start];
+  let line = `M${start.x} ${start.y}`;
+  let stops = '';
+  for (const { from, to, edge } of path.steps) {
+    const bends = from === edge.from ? edge.bends : [...edge.bends].reverse();
+    const { x, y } = routing.nodes[to];
+    for (const [u, v] of bends) line += `L${u} ${v}`;
+    line += `L${x} ${y}`;
+    stops += `<circle cx="${x}" cy="${y}" r="${to === path.end ? 10 : 5}"/>`;
+  }
+  return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${line}" stroke="white" stroke-width="11"/>
+    <path d="${line}" stroke="${colour}" stroke-width="6" stroke-dasharray="10 9" class="trail"/>
     </g>
-    <g fill="${colour}" stroke="white" stroke-width="4">
-      <circle cx="420" cy="432" r="10"/><circle cx="${x}" cy="${y}" r="8"/>
-    </g>
-  </svg>`;
+    <g fill="${colour}" stroke="white" stroke-width="3">${stops}
+      <circle cx="${start.x}" cy="${start.y}" r="9" fill="white" stroke="${colour}" stroke-width="5"/>
+    </g>`;
+}
+
+function barriers() {
+  return editablePaths.filter(edge => state.settings.paths?.includes(edge.id)).map(edge => {
+    const a = routing.nodes[edge.from];
+    const b = routing.nodes[edge.to];
+    const [x,y] = edge.bends[0] || [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    return `<g transform="translate(${x} ${y})" stroke="white" stroke-width="3">
+      <circle r="12" fill="#b73525"/><path d="M-6 0H6"/></g>`;
+  }).join('');
 }
 
 function campusMap(schedule, course) {
-  const room = schedule[course];
-  const pending = waitingForReview(state, course, room);
-  const risk = pending || conflicts(state.campus, course, room).length > 0;
-  const available = !pending && journey(state.campus, course, room) !== null;
+  mapState.focus = course;
+  const selected = selection(schedule, course);
+  const { room, issue, path } = selected;
+  const risk = !!issue || conflicts(state.campus, course, room).length > 0;
+  const legLate = path?.minutes > state.campus.limit;
   const { expanded, labels, route } = mapState;
-  const place = pending ? 'Under review' : duration(course, room);
-  return `<section class="card ${expanded ? 'expanded' : ''}" id="map" aria-label="Campus illustration">
+  const place = path ? path.minutes + ' min' : issue === 'Under review' ? issue : duration(course, room);
+  return `<div class="mapframe card">${routeBar(selected)}<section class="card ${expanded ? 'expanded' : ''}" id="map" aria-label="Campus illustration">
     <div id="scene">
       <img class="grounds" src="campus.svg" draggable="false" alt="">
-      ${route && available ? journeyLine(room, risk, course) : ''}
+      <svg viewBox="0 0 840 480" width="100%" height="100%" aria-hidden="true">
+        ${route && path ? journeyLine(path, legLate) : ''}${barriers()}
+      </svg>
       ${buildingPins(room, risk)}
     </div>
     <div class="maptools">
@@ -68,8 +86,8 @@ function campusMap(schedule, course) {
       ${iconButton('minus', 'minus', 'Zoom out')}
       ${iconButton('centre', 'center', 'Centre map')}
     </div>
-    ${route ? `<div class="legend ${risk ? 'risk' : ''}">${available ? '<span></span>' : ''}${classes[course].name} · ${place}</div>` : ''}
-  </section>`;
+    ${route ? `<div class="legend ${legLate || issue ? 'risk' : ''}">${path ? '<span></span>' : ''}${classes[course].name} · ${place}</div>` : ''}
+  </section>${routeInfo(selected)}</div>`;
 }
 
 // Keep the illustration, route and room buttons on the same 840 × 480 canvas.

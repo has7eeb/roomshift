@@ -1,10 +1,9 @@
-// Times are fictional minutes. Each entry is the longer of the incoming and
-// outgoing trips. Keep columns in room order A, B, C, D.
-const rooms = ['North Hall', 'Commons', 'Science Lab', 'Studio'];
+const routing = typeof module !== 'undefined' ? require('./routes.js') : Routing;
+const rooms = routing.roomIds.map(id => routing.nodes[id].name);
 const classes = [
-  { name: 'Digital', size: 24, icon: 'laptop', needs: 'Step-free access', stepFree: true, times: [4, 3, 6, 2] },
-  { name: 'History', size: 28, icon: 'book', needs: 'Standard room', times: [4, 2, 4, 4] },
-  { name: 'Science', size: 18, icon: 'flask', needs: 'Fitted lab', lab: true, times: [7, 4, 2, 5] }
+  { name: 'Digital', size: 24, icon: 'laptop', needs: 'Step-free access', stepFree: true, before: 'south', after: 'media' },
+  { name: 'History', size: 28, icon: 'book', needs: 'Standard room', before: 'library', after: 'square' },
+  { name: 'Science', size: 18, icon: 'flask', needs: 'Fitted lab', lab: true, before: 'cafe', after: 'prep' }
 ];
 
 const originalRooms = [0, 1, 2];
@@ -13,12 +12,13 @@ const presets = [
   { name: 'Normal operations', detail: 'All rooms and the lift are open.', lift: true, seats: [28, 30, 20, 16] },
   { name: 'Extra seating', detail: 'The Studio now fits Digital.', lift: false, seats: [28, 30, 20, 24] },
   { name: 'Limited capacity', detail: 'North Hall has two fewer seats.', lift: false, seats: [26, 30, 20, 16] },
-  { name: 'Room closure', detail: 'Commons is unavailable today.', lift: true, seats: [28, 30, 20, 28], closed: [1] }
-].map(settings => ({ limit: 5, closed: [], delays: {}, ...settings }));
+  { name: 'Room closure', detail: 'Commons is unavailable today.', lift: true, seats: [28, 30, 20, 28], closed: [1] },
+  { name: 'Lift and ramp closed', detail: 'Only the stairs reach North Hall.', lift: false, seats: [28, 30, 20, 16], paths: ['ramp'] }
+].map(settings => ({ limit: 5, paths: [], closed: [], delays: {}, ...settings }));
 
 const northHall = 0;
 const scienceLab = 2;
-const detourMinutes = 13;
+const editablePaths = routing.links.filter(edge => edge.kind !== 'lift');
 
 function inRange(n, low, high) {
   return Number.isInteger(n) && n >= low && n <= high;
@@ -26,6 +26,8 @@ function inRange(n, low, high) {
 
 function validSettings(campus) {
   return typeof campus?.lift === 'boolean' && inRange(campus.limit, 2, 15) &&
+    (campus.paths === undefined || (Array.isArray(campus.paths) &&
+      campus.paths.every(id => editablePaths.some(edge => edge.id === id)))) &&
     Array.isArray(campus.seats) && campus.seats.length === rooms.length &&
     campus.seats.every(n => inRange(n, 1, 100)) &&
     Array.isArray(campus.closed) && campus.closed.every(id => inRange(id, 0, rooms.length - 1));
@@ -58,34 +60,47 @@ function verifiedCampus(settings, reports) {
   return { ...settings, closed: [...closed], lift, delays, blocked };
 }
 
-function journey(campus, course, room) {
+function travel(campus, course, room) {
   const key = course + '-' + room;
-  if (campus.closed?.includes(room) || campus.blocked?.includes(key)) return null;
   const group = classes[course];
-  const detour = group.stepFree && room === northHall && !campus.lift;
-  const baseline = detour ? detourMinutes : group.times[room];
+  if (campus.closed?.includes(room)) return { minutes: null, issue: 'Room closed' };
+  if (campus.blocked?.includes(key)) return { minutes: null, issue: 'No accessible route' };
+  const incoming = routing.route(campus, group, room)[0];
+  const outgoing = routing.route(campus, group, room, true)[0];
+  if (!incoming || !outgoing) {
+    const leg = !incoming && !outgoing ? 'either way' : !incoming ? 'to class' : 'after class';
+    return { minutes: null, issue: (group.stepFree ? 'No step-free route ' : 'No open route ') + leg };
+  }
   const estimate = campus.delays?.[key];
-  if (!Number.isFinite(baseline) || baseline < 0) return null;
-  if (estimate === undefined) return baseline;
-  if (!Number.isFinite(estimate) || estimate < 0) return null;
-  return Math.max(baseline, estimate);
+  if (estimate !== undefined && (!Number.isFinite(estimate) || estimate < 0)) {
+    return { minutes: null, issue: 'Unverified journey' };
+  }
+  const baseline = Math.max(incoming.minutes, outgoing.minutes);
+  return { incoming, outgoing, baseline, minutes: Math.max(baseline, estimate ?? 0) };
+}
+
+function journey(campus, course, room) {
+  return travel(campus, course, room).minutes;
 }
 
 // Keep every reason so staff can see why a seemingly empty room cannot be used.
 function conflicts(campus, course, room) {
   const group = classes[course];
   const capacity = campus.seats[room];
-  const minutes = journey(campus, course, room);
+  const { minutes, issue, baseline, incoming, outgoing } = travel(campus, course, room);
   const issues = [];
 
   if (!Number.isFinite(capacity)) issues.push('Unverified capacity');
   else if (capacity < group.size) issues.push('Only ' + capacity + ' seats for ' + group.size + ' students');
   if (group.lab && room !== scienceLab) issues.push('Science needs a fitted lab');
   if (!inRange(campus.limit, 2, 15)) issues.push('Invalid changeover');
-  if (campus.closed?.includes(room)) issues.push('Room closed');
-  else if (campus.blocked?.includes(course + '-' + room)) issues.push('No accessible route');
-  else if (minutes === null) issues.push('Unverified journey');
-  else if (minutes > campus.limit) issues.push(minutes + ' min exceeds the ' + campus.limit + ' min changeover');
+  if (issue) issues.push(issue);
+  else if (minutes > campus.limit) {
+    const reason = minutes > baseline ? 'Verified estimate' :
+      incoming.minutes === outgoing.minutes ? 'Both trips' :
+      incoming.minutes > outgoing.minutes ? 'To class' : 'After class';
+    issues.push(reason + ' · ' + minutes + ' min exceeds the ' + campus.limit + ' min changeover');
+  }
   return issues;
 }
 
@@ -149,6 +164,6 @@ function solve(campus, current = originalRooms) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { classes, solve, journey, conflicts, presets, verifiedCampus,
+  module.exports = { classes, solve, journey, travel, conflicts, presets, verifiedCampus,
     canUseOrder, validSettings, bottleneck };
 }
