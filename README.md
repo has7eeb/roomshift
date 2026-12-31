@@ -35,6 +35,22 @@ The practice session starts in Student view with Digital in North Hall and the l
 
 Use **New session → Start fresh** between people. Refreshing the practice page also clears the changes. This is a simulation, so use fictional details only.
 
+## How I show people around
+
+The guide stays on screen while you use the app. It checks what’s happening in the timetable so it can tell you what to try next. **Show me** jumps to the button without clicking it. If I’m checking whether someone can find their own way around, I choose **Hide guide** first and record when they need help.
+
+You can drag the map at normal zoom and double-click the background to zoom in. On a phone, expand the map first for free movement in both directions. You can still select a room to check its details.
+
+## Try a different school
+
+1. From the practice session, go to **Staff desk → Build a campus**. I kept the example to four rooms, ten other places and three classes. A is upstairs and C has the lab.
+2. Name the school and rename A. Drag it, select it and tap the grid, or use the arrow keys while the point has focus. Moving a marker changes the drawing. Minutes come from the connected paths.
+3. Try changing the lift time from one minute to four, with the lift working. Digital’s quickest step-free trip now takes seven minutes. You can also change seats, the time between lessons or add a ground-floor path. Use **Paths** on the dashboard to close a link.
+4. **Save map** downloads a JSON file with the layout, path times, extra connections, seats, lift setting and time limit. **Load map** brings it back into the editor. It leaves reports, temporary closures and room decisions behind.
+5. Choose **Test campus → Start simulation** to replace this tab’s example. Use **Edit campus** to make another change. Reset to return to Harbour College. Refreshing the practice session clears the custom map, so save it first.
+
+Use example details. The drawing isn’t GPS or a surveyed floor plan. A staff member would have to check the actual routes, timings and access before using a plan in real life.
+
 ## Why swap two classes?
 
 There’s already an empty room, so why can’t Digital just use it? The Studio only has 16 seats and there are 24 students in Digital. Commons has enough space, but History is in there.
@@ -61,7 +77,7 @@ To see how close this is, go to **Scenario**, choose **Limited capacity** and cl
 
 I split the problem into two questions. How long does each journey take? Which rooms can everyone actually use?
 
-The [campus graph](dist/routes.js) has 14 places and 18 links across two floors. Each link has a time in minutes. I used Dijkstra’s algorithm to find the quickest open route. It keeps the best time it’s found to each place and remembers how it got there. That gives me the directions and the line on the map. Digital needs step-free access, so the search skips stairs for that class.
+The default [campus graph](dist/routes.js) has 14 places and 18 links across two floors. Each link has a time in minutes. I used Dijkstra’s algorithm to find the quickest open route. It keeps the best time it’s found to each place and remembers how it got there. That gives me the directions and the line on the map. Digital needs step-free access, so the search skips stairs for that class.
 
 Each class starts and finishes somewhere different. RoomShift checks both trips because getting to one lesson on time doesn’t help if you’re late for the next one. The buttons above the map show the quickest times. The cards underneath let you compare another route without changing the timetable.
 
