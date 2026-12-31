@@ -17,7 +17,7 @@ That’s the problem I picked for my solo project at Cosmo Hacks. My idea was pr
 1. Start on **Staff desk**. The first card shows who’s affected, which rooms could change and how much time each class would gain or lose. Click **Review room changes**.
 2. Check what happens to History as well as Digital, then click **Approve**.
 3. Switch to **Student view** and choose **Digital**. You should see Commons and a three-minute journey.
-4. Try **Report a barrier**. On the staff side, open **Review reports** to verify or reject it. **Reports** is also where staff can resolve a verified problem once it’s fixed.
+4. Try **Report a barrier** and choose the issue. On the staff side, open **Review reports** to verify or reject it. **Reports** is also where staff can resolve a verified problem once it’s fixed.
 
 The preview shows the number of students who would move, the seats in each room and the time left for each class. Try **Scenario → Extra seating** and click **Review room changes → Compare options** to see why moving one class wins.
 
@@ -26,6 +26,14 @@ On a phone, **Student view** puts the room and any warning first. Tap **Show cam
 To use the map with the keyboard, press Tab until the map gets a focus outline. Use **+** or **−** to zoom and the **arrow keys** to pan when zoomed in. **Home** centres the map and **Escape** closes the layer menu or the expanded map. You can also use the on-screen pan buttons.
 
 Both views run in the same tab. Harbour College, the timetable and all the journey times are made up for the demo. Nothing gets sent to a real college.
+
+## Run a practice session
+
+With Node.js installed, run `node trial.cjs` in the project folder. It builds **RoomShift-Trial.html**. You can take that one file to a laptop and open it in a browser offline. On a hosted copy, add `?trial=1` to the address.
+
+The practice session starts in Student view with Digital in North Hall and the lift working. Choose **Report a barrier → Lift out of service → I don’t know the time**. Send the report and open the staff desk in the same tab. Verify the report and check the journey time before approving a move. I kept this example separate so each person can start with a clean timetable.
+
+Use **New session → Start fresh** between people. Refreshing the practice page also clears the changes. This is a simulation, so use fictional details only.
 
 ## Why swap two classes?
 
@@ -66,6 +74,8 @@ If a few options work, RoomShift picks the one that moves the fewest classes. If
 The app uses HTML, CSS, JavaScript and an SVG map. To run the automatic checks, open a terminal in the project folder and run `node test.cjs` with Node.js installed.
 
 The tests also list every simple route on this small graph and compare the quickest two with the search results. They check both lift states, every single path closure and every pair of closures, as well as all paths being open or closed.
+
+The [browser checks](.github/workflows/qa.yml) run in GitHub Actions using Playwright and axe-core. They try the student and staff tasks at two screen widths in Chromium, Firefox and WebKit. The app itself works without those testing tools. Automated checks can miss things, so I still need feedback from people using it.
 
 ## What happens if two reports disagree?
 
