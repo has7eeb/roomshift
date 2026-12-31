@@ -26,9 +26,13 @@ html { scroll-padding-top:98px; }
   background-image:radial-gradient(#b5d1c8 1px,transparent 1px);
   background-size:16px 16px;
 }
-.customMap .pin { max-width:125px; }
+.customMap .pin { max-width:104px; }
+.customMap .pin b { flex:none; }
+.modalfoot button { min-height:44px; }
+.customMap .pathChoice { overflow-wrap:anywhere; }
+.customMap .pathChoice span { min-width:0; white-space:normal; }
 .customMap .pin span { overflow:hidden; text-overflow:ellipsis; }
-@container viewer (max-width:760px) {
+@container viewer (max-width:580px) {
   .customMap .pin span { display:none; }
 }
 .destination>div,.tripTitle strong,.pathChoice,.stat strong,.impact,.roomrow { min-width:0; overflow-wrap:anywhere; }

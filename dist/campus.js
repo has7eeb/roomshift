@@ -257,7 +257,10 @@ function campusEditor() {
   drawing.onpointermove = e => { if (drag === e.pointerId) moveTo(e); };
   drawing.onpointerup = drawing.onpointercancel = () => drag = undefined;
   drawing.onclick = e => {
-    if (e.target.dataset.point) inspect(e.target.dataset.point);
+    if (e.target.dataset.point) {
+      inspect(e.target.dataset.point);
+      if (e.detail === 0) $('#placeName').focus();
+    }
     else moveTo(e);
   };
   drawing.onkeydown = e => {

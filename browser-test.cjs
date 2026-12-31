@@ -65,6 +65,7 @@ async function checkFlow(browser, name, width) {
     assert.ok(await button('Show guide').isVisible());
     await click('Show guide');
     const scene = page.locator('#scene');
+    await scene.evaluate(node => node.scrollIntoView({block:'center'}));
     const box = await scene.boundingBox();
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await page.mouse.move(x,y);
@@ -94,6 +95,7 @@ async function checkFlow(browser, name, width) {
     await expectText(/Oak Hall/);
     await scan('custom campus');
     await page.reload();
+    await page.addScriptTag({ path: axe });
     await expectText(/Oak Hall/);
     await click('Student view');
     await click('Directions to class');
