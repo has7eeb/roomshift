@@ -44,8 +44,14 @@ function announce(message) {
 function refresh(message, focus = 'aside') {
   modal.close();
   render();
-  $(focus)?.focus({ preventScroll: true });
+  const target = $(focus);
+  target?.focus({ preventScroll: true });
+  const rect = target?.getBoundingClientRect?.();
+  if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
+    target.scrollIntoView({ block: focus === 'aside' ? 'start' : 'nearest', inline: 'nearest' });
+  }
   if (message) announce(message);
+  else if (focus === 'aside' && proposal) announce('Draft ready. No rooms have changed.');
 }
 
 function updateSchedule(order, title) {
@@ -83,6 +89,7 @@ function preview(index) {
 
 function switchView(student) {
   studentView = student;
+  mapState.open = false;
   resetRoute();
   proposal = null;
   resetCamera();
@@ -165,7 +172,24 @@ const actions = {
   class: inspectClass,
   explain,
   settings: editScenario,
-  steps: showDirections,
+  steps: () => showDirections(),
+  toClass() {
+    const selected = selection(state.order, selectedClass);
+    if (selected.issue) return;
+    showDirections({ ...selected, path: selected.trip.incoming });
+  },
+  receipt() {
+    const rows = pendingReports(state).filter(r => r.room === state.order[selectedClass] &&
+      (r.course === selectedClass || r.type === 'closure' || r.type === 'lift'));
+    showDialog('Awaiting staff review', rows.map(r =>
+      `<p class="reason">Report #${r.id} · ${reportNames[r.type]} · ${rooms[r.room]}</p>`).join('') +
+      '<p>Your room stays the same until staff approve a change. This demo only shares reports in this tab.</p>',
+      button('close', 'Done', '', 'primary'));
+  },
+  toggleMap() {
+    mapState.open = !mapState.open;
+    refresh('', '.mapToggle');
+  },
   paths: editPaths,
   leg(id) {
     mapState.outgoing = Boolean(id);
@@ -213,15 +237,13 @@ const actions = {
   },
   layers: () => toggleLayers($('#layers').hidden),
   full: expandMap,
-  plus() {
-    mapState.zoom = Math.min(2.5, mapState.zoom + 0.25);
-    positionMap();
+  plus: () => changeZoom(0.25),
+  minus: () => changeZoom(-0.25),
+  pan: panMap,
+  centre() {
+    resetCamera();
+    $('#live').textContent = 'Map centred at 100%';
   },
-  minus() {
-    mapState.zoom = Math.max(1, mapState.zoom - 0.25);
-    positionMap();
-  },
-  centre: resetCamera,
   reset() {
     showDialog('Reset the demo?', '<p>Clear this tab’s activity, reports and room changes and restore the original lift outage.</p>',
       button('close', 'Cancel') + button('confirm', 'Reset demo', 'history', 'primary'));
@@ -240,8 +262,17 @@ const actions = {
 document.addEventListener('click', event => {
   if (!event.target.closest('.maptools')) toggleLayers(false);
   const control = event.target.closest('[data-action]');
-  if (control) actions[control.dataset.action](Number(control.dataset.id));
+  if (!control) return;
+  actions[control.dataset.action](Number(control.dataset.id));
+  if (['pick', 'path', 'leg', 'toggleMap'].includes(control.dataset.action)) describeSelection();
 });
+
+function describeSelection() {
+  const { path, course, issue } = selection(proposal?.order || state.order, mapState.focus);
+  const description = path ? endpoint(path.start) + ' to ' + endpoint(path.end) + ', ' +
+    path.minutes + ' minutes via ' + routeName(path, path) : issue;
+  $('#live').textContent = classes[course].name + '. ' + description;
+}
 
 document.addEventListener('change', event => {
   const key = event.target.id;
@@ -251,6 +282,7 @@ document.addEventListener('change', event => {
     mapState.route = true;
     resetCamera();
     refresh('', '#mapClass');
+    describeSelection();
     return;
   }
   if (key !== 'route' && key !== 'labels') return;

@@ -1,5 +1,6 @@
 const $ = selector => document.querySelector(selector);
 const glyph={
+ arrow:'M3 12h18m-7-7 7 7-7 7',
  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 11h18M7 15h3m4 0h3M7 18h3',
  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',

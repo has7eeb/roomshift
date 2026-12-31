@@ -14,10 +14,16 @@ That’s the problem I picked for my solo project at Cosmo Hacks. My idea was pr
 
 [Download the project](https://github.com/has7eeb/roomshift/archive/refs/heads/main.zip), unzip it and open [`dist/index.html`](dist/index.html) in your browser. You don’t need an account or an API key.
 
-1. Start on **Staff desk** and click **Review room changes**.
+1. Start on **Staff desk**. The first card shows who’s affected, which rooms could change and how much time each class would gain or lose. Click **Review room changes**.
 2. Check what happens to History as well as Digital, then click **Approve**.
 3. Switch to **Student view** and choose **Digital**. You should see Commons and a three-minute journey.
 4. Try **Report a barrier**. On the staff side, open **Review reports** to verify or reject it. **Reports** is also where staff can resolve a verified problem once it’s fixed.
+
+The preview shows the number of students who would move, the seats in each room and the time left for each class. Try **Scenario → Extra seating** and click **Review room changes → Compare options** to see why moving one class wins.
+
+On a phone, **Student view** puts the room and any warning first. Tap **Show campus map** to compare routes. If the room is confirmed and the trips fit, **Directions to class** gives the steps without opening the map. When reporting a barrier you can choose **I don’t know the time**.
+
+To use the map with the keyboard, press Tab until the map gets a focus outline. Use **+** or **−** to zoom and the **arrow keys** to pan when zoomed in. **Home** centres the map and **Escape** closes the layer menu or the expanded map. You can also use the on-screen pan buttons.
 
 Both views run in the same tab. Harbour College, the timetable and all the journey times are made up for the demo. Nothing gets sent to a real college.
 

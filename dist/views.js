@@ -29,43 +29,69 @@ function roleSwitch() {
 }
 
 function heading() {
-  const copy = studentView
-    ? 'Check your next room and report anything that stops you getting there.'
-    : 'For timetabling and support staff managing classroom changes.';
+  const title = studentView ? 'My next class' : proposal ? 'Review room changes' : 'Campus access';
   const pending = pendingReports(state).length;
   const reportLabel = pending ? 'Reports (' + pending + ')' : 'Reports';
   const actions = button('reports', reportLabel, 'list') +
     button('activity', 'Activity', 'history') + button('settings', 'Scenario', 'sliders');
 
   return `<div class="heading">
-    <div><h1>${studentView ? 'My next class' : 'Campus access'}</h1><p>${copy}</p></div>
+    <div><h1>${title}</h1><p>${icon('clock')} <strong>${windowText()}</strong>
+      <span>·</span> ${state.campus.limit} min changeover</p></div>
     ${studentView ? '' : `<div class="actions">${actions}</div>`}
   </div>`;
 }
 
 function travelBar(minutes, limit) {
-  const max = Math.max(minutes, limit);
   return `<div class="timing">
     <div><strong>${minutes} min</strong><span>${minutes - limit} min late</span></div>
-    <div class="meter" aria-hidden="true"><div style="width:${100 * limit / max}%"></div></div>
-    <div><small>${limit} min available</small><small>Journey time</small></div>
+    <div class="meter" aria-hidden="true"><div style="width:${100 * limit / minutes}%"></div></div>
+    <div><small>${limit} min available</small><small>Longest trip</small></div>
   </div>`;
+}
+
+function subject(group) {
+  return `<span class="subject s${group.icon}">${icon(group.icon)}</span>`;
+}
+
+function impactRows(plan, full = false) {
+  return plan.order.map((to, i) => {
+    const group = classes[i];
+    const from = state.order[i];
+    const moved = from !== to;
+    if (!full && !moved) return '';
+    const oldTime = journey(state.campus, i, from);
+    const trip = travel(state.campus, i, to);
+    const change = trip.minutes - oldTime;
+    const delta = oldTime === null ? 'Now fits' : change === 0 ? 'Same time' :
+      (change > 0 ? '+' : '−') + Math.abs(change) + ' min';
+    const connector = trip.incoming.steps.find(step => step.edge.kind !== 'path');
+    const label = moved ? rooms[from] + ' → ' + rooms[to] : 'Keep ' + rooms[to];
+    return `<div class="impact">
+      ${subject(group)}<div><strong>${group.name}</strong><small>${label}</small></div>
+      <div class="change"><b class="${change < 0 ? 'saving' : ''}">${moved ? delta : 'Unchanged'}</b>
+        <small>${moved ? duration(i, from) + ' → ' : ''}${duration(i, to)}</small></div>
+      ${full ? `<div class="impactNote">${group.size} of ${state.campus.seats[to]} seats · ${state.campus.limit - trip.minutes} min spare${connector ? ' · ' + connector.edge.name : ''}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function studentsMoving(plan) {
+  return plan.order.reduce((sum, room, i) => sum + (room === state.order[i] ? 0 : classes[i].size), 0);
 }
 
 function pendingPanel() {
   const pending = pendingReports(state);
-  const latest = pending[pending.length - 1];
-  const count = pending.length;
+  const rows = pending.map(report => {
+    const { course, room, minutes } = report;
+    return `<li><strong>${classes[course].name} · ${rooms[room]}</strong>
+      <p>${reportNames[report.type]}</p>
+      <small>Reported time · ${minutes === null ? 'Unknown' : minutes + ' min'} &nbsp; / &nbsp; Model · ${duration(course, room)}</small></li>`;
+  }).join('');
   return `${pill(icon('alert') + 'Awaiting review', 'waiting')}
-    <h2>${count} student report${count === 1 ? '' : 's'}</h2>
-    <p>Check the reported barriers before moving classes. The current rooms are unchanged.</p>
-    <div class="stats">
-      ${detail('book', 'Latest report', classes[latest.course].name)}
-      ${detail('pin', 'Room', locationName(latest.room))}
-      ${detail('alert', 'Issue', reportNames[latest.type])}
-      ${latest.minutes === null ? '' : detail('clock', 'Student estimate', latest.minutes + ' min')}
-      ${detail('route', 'Current model', duration(latest.course, latest.room))}
-    </div>
+    <h2>${pending.length} student report${pending.length === 1 ? '' : 's'}</h2>
+    <p>Verify or dismiss each report before changing rooms.</p>
+    <ul class="queue">${rows}</ul>
     ${button('reports', 'Review reports', 'list', 'primary wide')}`;
 }
 
@@ -73,58 +99,46 @@ function issuePanel(affected, results) {
   const course = affected[0];
   const room = state.order[course];
   const { campus } = state;
-  const closed = campus.closed.includes(room);
-  const { minutes, incoming, outgoing } = travel(campus, course, room);
+  const { minutes, baseline, incoming, outgoing } = travel(campus, course, room);
   const late = minutes > campus.limit;
-  const outage = !campus.lift && room === northHall && classes[course].stepFree && late;
-  const reason = closed ? 'room closed' : minutes === null ? 'access issue' :
-    outage ? 'lift outage' : late ? 'travel delay' : 'capacity issue';
-  const issue = affected.map(i => {
+  const outage = !campus.lift && room === northHall && classes[course].stepFree;
+  const reason = campus.closed.includes(room) ? 'room closed' : minutes === null ? 'access issue' :
+    outage && late ? 'lift outage' : late ? 'travel delay' : 'capacity issue';
+  const singleDelay = affected.length === 1 && late && conflicts(campus, course, room).length === 1;
+  const issues = affected.map(i => {
     const reasons = conflicts(campus, i, state.order[i]).join('. ');
     return `<p><strong>${classes[i].name} · ${rooms[state.order[i]]}</strong><br>${reasons}.</p>`;
   }).join('');
-  const count = affected.reduce((total, id) => total + classes[id].size, 0);
-  const possible = results.options.length > 0;
-
-  return `<div class="statusline">${pill(icon('alert') + (possible ? 'Needs review' : 'No valid move'), 'danger')}
-      <span>${windowText()}</span></div>
+  const leg = minutes > baseline ? 'Staff verified a longer journey.' :
+    outgoing?.minutes > incoming?.minutes ? 'The journey after class takes too long.' :
+    outage ? 'The step-free route now uses the garden ramp.' : 'The journey to class takes too long.';
+  const best = results.options[0];
+  const count = affected.reduce((sum, i) => sum + classes[i].size, 0);
+  return `<div class="statusline">${pill(icon('alert') + (best ? 'Needs review' : 'No valid move'), 'danger')}
+      <span>${icon('people')} ${count} affected</span></div>
     <h2>${affected.length > 1 ? 'Multiple access issues' : rooms[room] + ' ' + reason}</h2>
-    ${issue}
-    ${possible ? '' : `<p class="effect">${bottleneck(campus)}</p>`}
-    ${late && !closed && affected.length === 1 ? travelBar(minutes, campus.limit) : ''}
-    <div class="stats">
-      ${detail('book', affected.length > 1 ? 'Classes' : 'Class', affected.map(i => classes[i].name).join(', '))}
-      ${affected.length === 1 && minutes !== null ? detail('route', 'To class / after class',
-        incoming.minutes + ' / ' + outgoing.minutes + ' min') : ''}
-      ${detail('people', 'Students in class' + (affected.length > 1 ? 'es' : ''), count)}
-    </div>
-    ${possible ? button('solve', 'Review room changes', 'swap', 'primary wide')
-      : button('explain', 'See why no rooms fit', 'list', 'primary wide')}
-    ${possible ? button('explain', 'View all constraints', '', 'textlink')
-      : button('settings', 'Adjust scenario', '', 'textlink')}`;
+    ${singleDelay ? `<p><strong>${classes[course].name}</strong> · ${leg}</p>${travelBar(minutes, campus.limit)}` : issues}
+    ${best ? `<section class="suggestion"><h3>Recommended change</h3>${impactRows(best)}</section>`
+      : `<div class="effect"><strong>Why no plan works</strong><p>${bottleneck(campus)}</p></div>`}
+    <div class="decision">
+      ${best ? button('solve', 'Review room changes ' + icon('arrow'), '', 'primary wide')
+        : button('explain', 'See why no rooms fit', 'list', 'primary wide')}
+      ${best ? button('explain', 'View all constraints', '', 'textlink')
+        : button('settings', 'Adjust scenario', '', 'textlink')}
+    </div>`;
 }
 
 function reviewPanel(plan, results) {
-  const changes = plan.order.map((room, i) => {
-    const from = state.order[i];
-    const name = classes[i].name;
-    const incoming = travel(state.campus, i, room).incoming;
-    const connector = incoming.steps.find(step => step.edge.kind !== 'path');
-    if (room === from) return detail(classes[i].icon, name, 'Keep ' + letter(room));
-    return `<div class="transition">
-      <div><strong>${name}</strong><span>${letter(from)} → ${letter(room)}</span></div>
-      <div><small>${rooms[from]} → ${rooms[room]}</small>
-        <small>${duration(i, from)} → ${duration(i, room)}</small></div>
-      ${connector ? `<small>To class via ${connector.edge.name}</small>` : ''}
-    </div>`;
-  }).join('');
   const label = plan.moves === 1 ? 'Move one class' : 'Move ' + plan.moves + ' classes';
-  return `<div class="statusline">${pill(icon('check') + 'Proposed', 'safe')}<span>${results.options.length} of ${results.examined} valid</span></div>
+  const spare = state.campus.limit - plan.worst;
+  return `<div class="statusline">${pill('Draft · Awaiting approval', 'waiting')}<span>${results.options.length} of ${results.examined} valid</span></div>
     <h2>${label}</h2>
-    <p>Every class fits. The longest trip takes ${plan.worst} of the ${state.campus.limit} available minutes.</p>
-    <div class="stats">${changes}</div>
-    ${button('explain', results.options.length > 1 ? 'Compare options' : 'Why this works', '', 'textlink')}
-    <div class="actions">${button('cancel', 'Cancel')}${button('approve', 'Approve', 'check', 'primary')}</div>`;
+    <p>${studentsMoving(plan)} students would change rooms. The longest trip takes <strong>${plan.worst} min</strong> with ${spare} min to spare.</p>
+    <section class="suggestion full">${impactRows(plan, true)}</section>
+    <div class="decision">
+      ${button('explain', results.options.length > 1 ? 'Compare options' : 'Why this works', 'list', 'textlink')}
+      <div class="actions">${button('cancel', 'Cancel')}${button('approve', 'Approve', 'check', 'primary')}</div>
+    </div>`;
 }
 
 function clearPanel() {
@@ -139,6 +153,8 @@ function clearPanel() {
       ${detail('clock', 'Changeover', state.campus.limit + ' min')}
       ${detail('people', 'Students covered', classes.reduce((sum, group) => sum + group.size, 0))}
     </div>
+    ${moved ? `<div class="confirmedRooms"><h3>Approved rooms</h3>
+      ${state.order.map((room, i) => detail(classes[i].icon, classes[i].name, locationName(room))).join('')}</div>` : ''}
     ${moved ? button('notice', 'View class notice', 'list', 'primary wide')
       : button('settings', 'Try another scenario', 'sliders', 'primary wide')}
     ${state.previous ? button('undo', 'Undo approval', 'history', 'textlink') : ''}`;
@@ -150,22 +166,41 @@ function studentPanel() {
   const issues = conflicts(state.campus, selectedClass, room);
   const moved = room !== originalRooms[selectedClass];
   const pending = waitingForReview(state, selectedClass, room);
-  const status = pending ? 'Awaiting staff review' : issues.length ? 'Needs review' : moved ? 'Room updated' : 'On time';
-  const message = pending ? 'Your room has not changed. Check with staff before travelling.' :
-    issues.length ? issues.join('. ') + '. Check with staff before travelling.' :
-    moved ? 'Staff approved this room change.' : 'Your class is in its usual room.';
+  const trip = travel(state.campus, selectedClass, room);
+  const problem = pending || issues.length > 0;
+  const status = pending ? 'Awaiting staff review' : issues.length ? 'Check with staff' : moved ? 'Room updated' : 'Room confirmed';
   const latest = state.reports.filter(r => r.course === selectedClass).at(-1);
-  return `${pill(status, pending ? 'waiting' : issues.length ? 'danger' : 'safe')}
-    <h2>${group.name}</h2>
-    <p>${message}</p>
-    <div class="stats">
-      ${detail('pin', 'Room', locationName(room))}
-      ${detail('clock', 'Changeover', windowText())}
-      ${detail('route', 'Longest trip', pending ? 'Under review' : duration(selectedClass, room))}
-      ${latest ? detail('list', 'Report #' + latest.id, reportStates[latest.status]) : ''}
+  const liftProblem = group.stepFree && room === northHall && !state.campus.lift;
+  const rampDelay = liftProblem && trip.incoming && trip.minutes === trip.incoming.minutes &&
+    trip.minutes > state.campus.limit && issues.length === 1;
+  const problemText = rampDelay ?
+    'The lift is out. The step-free route takes ' + trip.minutes + ' minutes and you have ' + state.campus.limit + '.' :
+    issues.join('. ') + '.';
+  const message = pending ? 'Your room has not changed. Check with staff before travelling.' :
+    issues.length ? problemText + ' Speak to staff before setting off.' :
+    moved ? 'Your class has moved from ' + rooms[originalRooms[selectedClass]] + '. Go to ' + rooms[room] + '.' :
+    'Your room is unchanged. Both trips fit the changeover.';
+  const canTravel = !pending && !trip.issue;
+  return `${pill(icon(problem ? 'alert' : 'ok') + status, pending ? 'waiting' : issues.length ? 'danger' : 'safe')}
+    <div class="destination">
+      <span aria-hidden="true">${letter(room)}</span>
+      <div><strong>${group.name} · Room ${letter(room)}</strong>
+      <h2>${rooms[room]}</h2><p>${room === northHall ? 'Level 1' : 'Ground floor'} · ${group.stepFree ? 'Step-free access needed' : group.needs}</p></div>
     </div>
-    <p class="note">This demo shares updates between views in this tab only.</p>
-    ${button('report', 'Report a barrier', 'alert', 'primary wide')}`;
+    <p class="${problem ? 'caution' : 'confirmation'}">${message}</p>
+    ${canTravel ? `<div class="studentTimes">
+      <div>To class<strong>${trip.incoming.minutes} min</strong></div>
+      <div>After class<strong>${trip.outgoing.minutes} min</strong></div>
+      <div>Time limit<strong>${state.campus.limit} min</strong></div></div>
+      ${trip.minutes > trip.baseline ? `<p>Staff estimate · ${trip.minutes} min for the longer trip</p>` : ''}` : ''}
+    ${latest ? `<p class="reportUpdate">Report #${latest.id} · ${reportNames[latest.type]} · ${rooms[latest.room]}<br><strong>${reportStates[latest.status]}</strong></p>` : ''}
+    <div class="decision">
+      ${problem ? '' : button('toClass', 'Directions to class', 'route', 'primary wide')}
+      ${pending ? button('receipt', 'View report status', 'list', 'plain wide') :
+        button('report', 'Report a barrier', 'alert', problem ? 'primary wide' : 'textlink')}
+      ${pending ? button('report', 'Report another barrier', '', 'textlink') : ''}
+      <p class="note">Demo only · Reports stay in this browser tab.</p>
+    </div>`;
 }
 
 function timetable(schedule) {
@@ -175,12 +210,12 @@ function timetable(schedule) {
     const status = waitingForReview(state, i, room) ? pill('Pending', 'waiting') : issue ? pill(icon('alert') + 'At risk', 'danger') : pill(icon('check') + 'On time', 'safe');
     return `<tr data-action="class" data-id="${i}">
       <td><button class="classlink" data-action="class" data-id="${i}">
-        <span class="subject s${group.icon}">${icon(group.icon)}</span>${group.name}</button></td>
-      <td>${roomBadge(room)}</td><td>${group.size}</td>
-      <td>${state.campus.closed.includes(room) ? 'Closed' : duration(i, room)}</td>
+        ${subject(group)}${group.name}</button></td>
+      <td>${roomBadge(room)}</td><td>${group.size}<span class="phoneLabel"> students</span></td>
+      <td><span class="phoneLabel">Longest trip · </span>${waitingForReview(state, i, room) ? 'Pending' : duration(i, room)}</td>
       <td>${status}</td><td>${icon('right')}</td></tr>`;
   }).join('');
-  return `<div class="tablewrap"><table>
+  return `<div class="tablewrap"><table aria-label="${proposal ? 'Draft' : 'Current'} timetable">
     <thead><tr><th>Class</th><th>Room</th><th>Students</th><th>Longest trip</th><th>Status</th><th aria-label="Details"></th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
@@ -205,7 +240,7 @@ function roster(schedule) {
 }
 
 function studentClasses() {
-  return `<div class="classpicker" aria-label="Choose a class">${classes.map((group, i) =>
+  return `<div class="classpicker" role="group" aria-label="Choose a class">${classes.map((group, i) =>
     button('pick', group.name, group.icon, 'tab', `aria-pressed="${selectedClass === i}" data-id="${i}"`)
   ).join('')}</div>`;
 }
@@ -225,15 +260,15 @@ function render() {
 
   $('nav').innerHTML = roleSwitch();
   $('#main').innerHTML = heading() + (studentView ? studentClasses() : '') + `
-    <div class="dashboard">
+    <div class="dashboard ${studentView ? 'student' : ''}">
+      <aside class="card" tabindex="-1" aria-label="${studentView ? 'Your room' : 'Room decisions'}">${panel}</aside>
       ${campusMap(schedule, focusClass)}
-      <aside class="card" tabindex="-1">${panel}</aside>
     </div>
     ${studentView ? '' : roster(schedule)}
     <footer>Fictional campus · Local demo ${button('help', 'How it works', '', 'textlink')}
     ${studentView ? '' : button('reset', 'Reset demo', 'history', 'textlink')}</footer>`;
   document.body.classList.toggle('isfull', mapState.expanded);
-  for (const element of document.querySelectorAll('header,.heading,.classpicker,.routebar,.routeinfo,aside,.schedule,footer')) {
+  for (const element of document.querySelectorAll('header,.heading,.classpicker,.routebar,.routeinfo,aside,.schedule,footer,.mapToggle,.skip')) {
     element.inert = mapState.expanded;
   }
   mountMap();

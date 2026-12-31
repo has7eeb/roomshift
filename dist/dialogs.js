@@ -20,14 +20,18 @@ function formActions(id, label) {
 function reportBarrier() {
   const room = state.order[selectedClass];
   const types = Object.keys(reportNames).filter(t => t !== 'lift' || room === northHall);
-  const options = types.map(t => `<option value="${t}">${reportNames[t]}</option>`).join('');
+  const names = { ...reportNames, blocked: 'I can’t reach this room' };
+  const options = types.map((type, i) => `<label class="barrierOption">
+    <input type="radio" name="type" value="${type}" ${i === 0 ? 'checked' : ''}>${names[type]}</label>`).join('');
   const body = `<p>${classes[selectedClass].name} · ${locationName(room)} · ${windowText()}</p>
     <form id="barrier">
-      <label>What happened?<select name="type">${options}</select></label>
-      <label id="minutesLabel">Estimated travel time in minutes (optional)
-        <input name="minutes" type="number" min="1" max="60" placeholder="Leave blank if unknown">
-      </label>
-      <p>Use an example only. Staff must review this report in the same tab. No name or medical details are needed.</p>
+      <fieldset><legend>What happened?</legend>${options}</fieldset>
+      <div id="minutesLabel">
+        <label for="estimate">How long does the trip take?</label>
+        <input id="estimate" name="minutes" type="number" inputmode="numeric" min="1" max="60" placeholder="Minutes (optional)">
+        <label class="unknown"><input name="unknown" type="checkbox">I don’t know the time</label>
+      </div>
+      <p>Use example details only. This goes to the demo staff desk in this tab.</p>
     </form>`;
 
   showDialog('Report a barrier', body, formActions('barrier', 'Send to staff desk'));
@@ -35,7 +39,7 @@ function reportBarrier() {
   function updateFields() {
     const hide = ['closure', 'blocked'].includes(form.elements.type.value);
     $('#minutesLabel').hidden = hide;
-    form.elements.minutes.disabled = hide;
+    form.elements.minutes.disabled = hide || form.elements.unknown.checked;
   }
   form.onchange = updateFields;
   updateFields();
@@ -214,11 +218,19 @@ function inspectClass(course) {
 
 function explain() {
   const { options, examined } = solve(state.campus, state.order);
+  const best = options[0];
+  function ranking(plan, index) {
+    if (index === 0) return options.length === 1 ? 'Only valid plan' : 'Recommended';
+    if (plan.moves !== best.moves) return 'Moves more classes';
+    if (plan.worst !== best.worst) return 'Longer maximum trip';
+    if (plan.total !== best.total) return 'Higher total travel time';
+    return 'Equal score';
+  }
   const comparison = pendingReports(state).length ? button('reports', 'Review reports first', 'list', 'plain') : options.map((plan, i) => {
     const places = plan.order.map((room, id) => classes[id].name + ' ' + letter(room));
-    const reason = `${plan.moves} moved · longest trip ${plan.worst} min`;
+    const reason = `${studentsMoving(plan)} students move · longest trip ${plan.worst} min · total ${plan.total} min`;
     if (!plan.moves) return '<p class="reason">Your current timetable already fits.</p>';
-    return button('choose', `<span>${places.join(' · ')}<small>${i === 0 ? 'Recommended · ' : ''}${reason}</small></span>`,
+    return button('choose', `<span><b>${ranking(plan, i)}</b><strong>${places.join(' · ')}</strong><small>${reason}</small></span>`,
       'right', 'choice', `data-id="${i}"`);
   }).join('');
   const matrix = rooms.map((_, room) => {
@@ -231,7 +243,7 @@ function explain() {
     }).join('');
     return `<div class="reason"><strong>${locationName(room)} · ${state.campus.seats[room]} seats</strong>${rows}</div>`;
   }).join('');
-  showDialog('Room constraints', `<p>${options.length} of ${examined} assignments fit. We prefer fewer moves, then the shortest worst journey, then the lowest total travel time.</p>
+  showDialog('Room constraints', `<p>${options.length} of ${examined} assignments fit. We prioritise fewer class moves, then a shorter maximum trip. To break a tie we add each class’s longer trip and prefer the lower total.</p>
     ${comparison || '<h3>No valid move</h3><p>' + bottleneck(state.campus) + '</p>'}
     <h3>Checks by room</h3>${matrix}`);
 }
@@ -251,7 +263,7 @@ function help() {
   showDialog('Who is RoomShift for?', `<p>RoomShift helps colleges keep students in class when a lift fails, a room closes or a journey takes too long.</p>
     <h3>Students</h3><p>Choose Student view, pick your class and report a barrier. Switch back after staff approve a move to check your room.</p>
     <h3>Timetabling and support staff</h3><p>In Reports, verify or reject each student report. Compare room changes and approve a move. Resolve reports when the problem is fixed. An empty room can still be too small. The Science class always needs the lab.</p>
-    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. A verified estimate can extend a known trip. It cannot shorten it. A delay without an estimate leaves the trip unverified. The map compares the fastest paths before and after class. Choose Directions for each step. Use Paths to block a walkway or Scenario to change lift access. The search skips stairs for Digital and rules out a room if either trip is impossible.</p>
+    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. A verified estimate can extend a known trip. It cannot shorten it. A delay without an estimate leaves the trip unverified. When zoomed in, use the arrow keys or pan buttons. Press Home to reset the map. The map compares the fastest paths before and after class. Choose Directions for each step. Use Paths to block a walkway or Scenario to change lift access. The search skips stairs for Digital and rules out a room if either trip is impossible.</p>
     <p>No real notices are sent. Staff must verify access and travel times before any real room change.</p>`,
     button('close', 'Got it', '', 'primary'));
 }

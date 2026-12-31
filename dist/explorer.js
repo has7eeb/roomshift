@@ -67,8 +67,8 @@ function routeInfo({ course, room, issue, trip, choices, path }) {
     ${adjustment}${closures}</div>`;
 }
 
-function showDirections() {
-  const { path, trip, course } = selection(proposal?.order || state.order, mapState.focus);
+function showDirections(selected) {
+  const { path, trip, course } = selected?.path ? selected : selection(proposal?.order || state.order, mapState.focus);
   if (!path) return;
   const floor = id => routing.nodes[id].floor ? 'Level 1' : 'Ground floor';
   const rows = path.steps.map(({ edge, to }) => `<li>
@@ -81,7 +81,7 @@ function showDirections() {
     <p>${pill(path.minutes + ' min · ' + status, difference > 0 ? 'danger' : 'safe')}</p>
     <ol class="steps"><li><div><strong>Start at ${routing.nodes[path.start].name}</strong><small>${floor(path.start)}</small></div></li>${rows}</ol>
     ${warning}<p>Fictional route for this demo. Check actual access with staff.</p>`,
-    button('close', 'Back to map', '', 'primary'));
+    button('close', selected?.path ? 'Done' : 'Back to map', '', 'primary'));
 }
 
 function editPaths() {

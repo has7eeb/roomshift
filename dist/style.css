@@ -117,7 +117,7 @@ h1 {
 .textlink:hover, .classlink:hover { text-decoration: underline; }
 .dashboard {
   display: grid;
-  grid-template-columns: minmax(0,1fr) clamp(345px,30.4vw,416px);
+  grid-template-columns: clamp(378px,34vw,446px) minmax(0,1fr);
   gap: 22px;
 }
 .card {
@@ -229,7 +229,7 @@ input[type=checkbox] {
   font-size: .86rem;
 }
 .pin b { background: #29485b; color: white; }
-.pin.bad b { background: #dd4937; }
+.pin.bad b { background: #b33125; }
 .pin.bad { box-shadow: 0 0 0 1.5px #ee7468,0 3px 8px #9131242b; }
 .pin .ico { color: var(--red); width: 17px; }
 .pin.good b { background: var(--brand); }
@@ -477,7 +477,7 @@ input[type=number] {
   .head { gap: 30px; }
   nav { gap: 19px; }
   th, td { padding: 12px 15px; }
-  .dashboard { gap: 15px; grid-template-columns: minmax(0,1fr) 335px; }
+  .dashboard { gap: 15px; grid-template-columns: 360px minmax(0,1fr); }
   .pin { font-size: .79rem; }
   .heading { padding: 25px 0; }
   .stat { min-height: 35px; }
@@ -568,13 +568,13 @@ input[type=number] {
     font-size: .87rem;
   }
   td:nth-child(2) { grid-column: 1; grid-row: 2; }
-  td:nth-child(3), td:last-child { display: none; }
+  td:last-child { display: none; }
   td:nth-child(5) {
     grid-row: 1;
     grid-column: 2;
     justify-self: end;
   }
-  td:nth-child(4) { justify-self: end; }
+  td:nth-child(4) { grid-column: 2; grid-row: 2; justify-self: end; }
   td .letter {
     width: 21px;
     height: 21px;

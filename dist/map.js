@@ -1,6 +1,6 @@
 // A schematic isometric campus. Screen coordinates are illustrations, not survey data.
 const mapState = {
-  zoom: 1, x: 0, y: 0, expanded: false, route: true, labels: true,
+  zoom: 1, x: 0, y: 0, expanded: false, open: false, route: true, labels: true,
   course: null, outgoing: false, option: 0, focus: 0
 };
 
@@ -65,7 +65,15 @@ function campusMap(schedule, course) {
   const legLate = path?.minutes > state.campus.limit;
   const { expanded, labels, route } = mapState;
   const place = path ? path.minutes + ' min' : issue === 'Under review' ? issue : duration(course, room);
-  return `<div class="mapframe card">${routeBar(selected)}<section class="card ${expanded ? 'expanded' : ''}" id="map" aria-label="Campus illustration">
+  const controls = ['up','left','right','down'].map((direction, i) =>
+    button('pan', icon('arrow'), '', 'icon ' + direction, `data-id="${i}" aria-label="Pan ${direction}"`)).join('');
+  return `<div class="mapframe card">
+    ${studentView ? button('toggleMap', (mapState.open ? 'Hide' : 'Show') + ' campus map ' + icon('down'), 'layers',
+      'mapToggle', `aria-expanded="${mapState.open}" aria-controls="routeViewer"`) : ''}
+    <div id="routeViewer" class="${mapState.open ? 'open' : ''}">
+    ${routeBar(selected)}
+    <section class="card ${expanded ? 'expanded' : ''}" id="map" tabindex="0" aria-label="Campus map" aria-describedby="mapHelp">
+    <span id="mapHelp" class="sr">Press plus or minus to zoom. Use arrow keys to pan while zoomed, Home to reset and Escape to exit the expanded map.</span>
     <div id="scene">
       <img class="grounds" src="campus.svg" draggable="false" alt="">
       <svg viewBox="0 0 840 480" width="100%" height="100%" aria-hidden="true">
@@ -74,20 +82,21 @@ function campusMap(schedule, course) {
       ${buildingPins(room, risk)}
     </div>
     <div class="maptools">
-      ${button('layers', 'Map layers ' + icon('down'), 'layers', 'plain layerbtn', 'aria-expanded="false"')}
+      ${button('layers', 'Layers ' + icon('down'), 'layers', 'plain layerbtn', 'aria-label="Map layers" aria-expanded="false" aria-controls="layers"')}
       <div id="layers" hidden>
         <label><input type="checkbox" id="route" ${route ? 'checked' : ''}>Class route</label>
         <label><input type="checkbox" id="labels" ${labels ? 'checked' : ''}>Room names</label>
       </div>
     </div>
     <div class="expand">${iconButton('full', expanded ? 'x' : 'full', expanded ? 'Close map' : 'Expand map')}</div>
+    <div class="panner" role="group" aria-label="Move map">${controls}</div>
     <div class="zooms">
       ${iconButton('plus', 'plus', 'Zoom in')}
       ${iconButton('minus', 'minus', 'Zoom out')}
       ${iconButton('centre', 'center', 'Centre map')}
     </div>
     ${route ? `<div class="legend ${legLate || issue ? 'risk' : ''}">${path ? '<span></span>' : ''}${classes[course].name} · ${place}</div>` : ''}
-  </section>${routeInfo(selected)}</div>`;
+  </section>${routeInfo(selected)}</div></div>`;
 }
 
 // Keep the illustration, route and room buttons on the same 840 × 480 canvas.
@@ -139,6 +148,45 @@ function resetCamera() {
   Object.assign(mapState, { zoom: 1, x: 0, y: 0 });
   positionMap();
 }
+
+function changeZoom(delta) {
+  const focused = document.activeElement;
+  mapState.zoom = Math.max(1, Math.min(2.5, mapState.zoom + delta));
+  positionMap();
+  $('#live').textContent = 'Map zoom ' + Math.round(mapState.zoom * 100) + '%';
+  if (focused?.disabled || (mapState.zoom === 1 && focused?.closest?.('.panner'))) $('#map').focus({ preventScroll: true });
+}
+
+function panMap(index) {
+  const [dx, dy] = [[0,1],[1,0],[-1,0],[0,-1]][index];
+  mapState.x += dx * 90;
+  mapState.y += dy * 90;
+  positionMap();
+}
+
+// Bring a keyboard-focused pin into view even when zoomed right in.
+document.addEventListener('focusin', event => {
+  const pin = event.target.closest('.pin');
+  if (!pin || !pin.matches(':focus-visible') || mapState.zoom <= 1) return;
+  const scene = $('#scene');
+  mapState.x = (0.5 - parseFloat(pin.style.left) / 100) * scene.clientWidth * mapState.zoom;
+  mapState.y = (0.5 - parseFloat(pin.style.top) / 100) * scene.clientHeight * mapState.zoom;
+  positionMap();
+});
+
+document.addEventListener('keydown', event => {
+  if (!event.target.closest('#map') || event.altKey || event.ctrlKey || event.metaKey) return;
+  const arrow = ['ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].indexOf(event.key);
+  if (arrow >= 0 && mapState.zoom > 1) panMap(arrow);
+  else if (['+', '=', '-'].includes(event.key)) changeZoom(event.key === '-' ? -0.25 : 0.25);
+  else if (event.key === 'Home') {
+    $('#map').focus({ preventScroll: true });
+    resetCamera();
+    $('#live').textContent = 'Map centred at 100%';
+  }
+  else return;
+  event.preventDefault();
+});
 
 let dragStart;
 document.addEventListener('pointerdown', event => {

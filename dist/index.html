@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>RoomShift • Campus access</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css?v=5">
-  <link rel="stylesheet" href="desk.css?v=5">
-  <script defer src="routes.js?v=5"></script>
-  <script defer src="solver.js?v=5"></script>
-  <script defer src="incidents.js?v=5"></script>
-  <script defer src="icons.js"></script>
-  <script defer src="explorer.js?v=5"></script>
-  <script defer src="map.js?v=5"></script>
-  <script defer src="views.js?v=5"></script>
-  <script defer src="dialogs.js?v=5"></script>
-  <script defer src="app.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="desk.css?v=6">
+  <script defer src="routes.js?v=6"></script>
+  <script defer src="solver.js?v=6"></script>
+  <script defer src="incidents.js?v=6"></script>
+  <script defer src="icons.js?v=6"></script>
+  <script defer src="explorer.js?v=6"></script>
+  <script defer src="map.js?v=6"></script>
+  <script defer src="views.js?v=6"></script>
+  <script defer src="dialogs.js?v=6"></script>
+  <script defer src="app.js?v=6"></script>
 </head>
 <body>
+  <a href="#main" class="skip">Skip to main content</a>
   <header>
     <div class="wrap head">
       <div class="brand"><img src="mark.svg" alt="" width="36" height="36">RoomShift</div>
@@ -26,8 +27,9 @@
       <button class="icon help" data-action="help" aria-label="How RoomShift works"></button>
     </div>
   </header>
-  <main class="wrap" id="main"></main>
+  <main class="wrap" id="main" tabindex="-1"></main>
   <dialog aria-labelledby="dialogTitle"></dialog>
-  <div id="toast" role="status"></div>
+  <div id="toast" role="status" aria-atomic="true"></div>
+  <div class="sr" id="live" role="status" aria-atomic="true"></div>
 </body>
 </html>
