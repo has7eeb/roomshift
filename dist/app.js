@@ -1,29 +1,38 @@
 // Keep a proposal separate from the approved timetable. Student view only
 // reads the approved version, even if staff were comparing options.
+// Participant sessions start from the same example and never read or
+// write a shared computer's previous demo session.
+const trialMode = window.location?.search === '?trial=1' ||
+  document.documentElement?.hasAttribute('data-trial') === true;
 const storageKey = 'roomshift-demo-v4';
 let storageMessage = '';
 let state = restoreSession();
-let studentView = false;
+let studentView = trialMode;
 let selectedClass = 0;
 let proposal = null;
 let showRooms = false;
 let messageTimer;
 
 function restoreSession() {
+  if (trialMode) return newSession(true);
   try {
     const saved = sessionStorage.getItem(storageKey);
     return saved ? readSession(saved) : newSession();
   } catch {
-    storageMessage = 'Saved demo unavailable. Started a fresh example.';
+    storageMessage = 'The previous demo could not be loaded. A fresh example is open.';
     return newSession();
   }
 }
 
 function saveSession() {
+  if (trialMode) return;
   try {
     sessionStorage.setItem(storageKey, JSON.stringify(state));
+    storageMessage = '';
   } catch {
-    storageMessage = 'Storage unavailable. Changes last until you refresh.';
+    // Avoid restoring an outdated timetable after a write failure.
+    try { sessionStorage.removeItem(storageKey); } catch { /* Storage can be disabled. */ }
+    storageMessage = 'This browser could not save the latest changes. Keep this tab open for the test.';
   }
 }
 
@@ -245,17 +254,24 @@ const actions = {
     $('#live').textContent = 'Map centred at 100%';
   },
   reset() {
+    if (trialMode) {
+      showDialog('Start a new session?', '<p>This clears the current reports and room changes. The next person will start in Digital with the lift working.</p>',
+        button('close', 'Cancel') + button('confirm', 'Start fresh', 'history', 'primary'));
+      return;
+    }
     showDialog('Reset the demo?', '<p>Clear this tab’s activity, reports and room changes and restore the original lift outage.</p>',
       button('close', 'Cancel') + button('confirm', 'Reset demo', 'history', 'primary'));
   },
   confirm() {
-    state = newSession();
+    state = newSession(trialMode);
+    mapState.expanded = false;
+    $('#live').textContent = '';
     selectedClass = 0;
     showRooms = false;
     mapState.labels = mapState.route = true;
     saveSession();
-    switchView(false);
-    announce('Demo reset');
+    switchView(trialMode);
+    announce(trialMode ? 'Ready for the next participant' : 'Demo reset');
   }
 };
 
@@ -300,6 +316,10 @@ document.addEventListener('keydown', event => {
   } else if (mapState.expanded) expandMap();
 });
 
+// Shared devices can restore the last page from the browser's back cache.
+window.addEventListener('pageshow', event => {
+  if (trialMode && event.persisted) actions.confirm();
+});
+
 $('.help').innerHTML = icon('help');
 render();
-if (storageMessage) announce(storageMessage);

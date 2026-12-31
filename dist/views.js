@@ -169,7 +169,8 @@ function studentPanel() {
   const trip = travel(state.campus, selectedClass, room);
   const problem = pending || issues.length > 0;
   const status = pending ? 'Awaiting staff review' : issues.length ? 'Check with staff' : moved ? 'Room updated' : 'Room confirmed';
-  const latest = state.reports.filter(r => r.course === selectedClass).at(-1);
+  const reports = state.reports.filter(r => r.course === selectedClass);
+  const latest = reports.filter(r => r.status === 'pending' && r.room === room).at(-1) || reports.at(-1);
   const liftProblem = group.stepFree && room === northHall && !state.campus.lift;
   const rampDelay = liftProblem && trip.incoming && trip.minutes === trip.incoming.minutes &&
     trip.minutes > state.campus.limit && issues.length === 1;
@@ -193,7 +194,7 @@ function studentPanel() {
       <div>After class<strong>${trip.outgoing.minutes} min</strong></div>
       <div>Time limit<strong>${state.campus.limit} min</strong></div></div>
       ${trip.minutes > trip.baseline ? `<p>Staff estimate · ${trip.minutes} min for the longer trip</p>` : ''}` : ''}
-    ${latest ? `<p class="reportUpdate">Report #${latest.id} · ${reportNames[latest.type]} · ${rooms[latest.room]}<br><strong>${reportStates[latest.status]}</strong></p>` : ''}
+    ${latest && (!pending || latest.status === 'pending') ? `<p class="reportUpdate">Report #${latest.id} · ${reportNames[latest.type]} · ${rooms[latest.room]}<br><strong>${reportStates[latest.status]}</strong></p>` : ''}
     <div class="decision">
       ${problem ? '' : button('toClass', 'Directions to class', 'route', 'primary wide')}
       ${pending ? button('receipt', 'View report status', 'list', 'plain wide') :
@@ -259,16 +260,17 @@ function render() {
   else panel = clearPanel();
 
   $('nav').innerHTML = roleSwitch();
+  $('#storage').textContent = storageMessage;
   $('#main').innerHTML = heading() + (studentView ? studentClasses() : '') + `
     <div class="dashboard ${studentView ? 'student' : ''}">
       <aside class="card" tabindex="-1" aria-label="${studentView ? 'Your room' : 'Room decisions'}">${panel}</aside>
       ${campusMap(schedule, focusClass)}
     </div>
     ${studentView ? '' : roster(schedule)}
-    <footer>Fictional campus · Local demo ${button('help', 'How it works', '', 'textlink')}
-    ${studentView ? '' : button('reset', 'Reset demo', 'history', 'textlink')}</footer>`;
+    <footer>${trialMode ? 'Practice session · Refresh to start over' : 'Fictional campus · Local demo'} ${button('help', 'How it works', '', 'textlink')}
+    ${trialMode ? button('reset', 'New session', 'history', 'textlink') : studentView ? '' : button('reset', 'Reset demo', 'history', 'textlink')}</footer>`;
   document.body.classList.toggle('isfull', mapState.expanded);
-  for (const element of document.querySelectorAll('header,.heading,.classpicker,.routebar,.routeinfo,aside,.schedule,footer,.mapToggle,.skip')) {
+  for (const element of document.querySelectorAll('header,#storage,.heading,.classpicker,.routebar,.routeinfo,aside,.schedule,footer,.mapToggle,.skip')) {
     element.inert = mapState.expanded;
   }
   mountMap();

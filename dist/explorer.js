@@ -76,9 +76,11 @@ function showDirections(selected) {
     <b>${edge.minutes} min</b></li>`).join('');
   const difference = path.minutes - state.campus.limit;
   const status = difference > 0 ? difference + ' min over the limit' : 'Within limit for this leg';
+  const caution = studentView && conflicts(state.campus, course, state.order[course]).length > 0 ?
+    '<p class="caution">Your room needs review. Check with staff before travelling.</p>' : '';
   const warning = trip.minutes > trip.baseline ? `<p>Staff estimate · ${trip.minutes} min for the longer trip.</p>` : '';
   showDialog(classes[course].name + ' · Directions', `<p>${endpoint(path.start)} → ${endpoint(path.end)}</p>
-    <p>${pill(path.minutes + ' min · ' + status, difference > 0 ? 'danger' : 'safe')}</p>
+    ${caution}<p>${pill(path.minutes + ' min · ' + status, difference > 0 ? 'danger' : 'safe')}</p>
     <ol class="steps"><li><div><strong>Start at ${routing.nodes[path.start].name}</strong><small>${floor(path.start)}</small></div></li>${rows}</ol>
     ${warning}<p>Fictional route for this demo. Check actual access with staff.</p>`,
     button('close', selected?.path ? 'Done' : 'Back to map', '', 'primary'));

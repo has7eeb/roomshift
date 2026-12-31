@@ -404,3 +404,71 @@ run("actions.centre()");
 assert.equal(run('mapState.x'), 0);
 assert.equal(run('mapState.zoom'), 1);
 console.log('Decision order, room comparison, draft isolation, report status, directions and map controls passed.');
+
+// A failed write must be visible after the toast fades. If possible remove
+// the outdated snapshot so a reload cannot silently undo the latest approval.
+run('actions.confirm()');
+const storage = browser.sessionStorage;
+browser.sessionStorage = {
+  getItem() { return saved; },
+  setItem() { throw new Error('Quota exceeded'); },
+  removeItem() { saved = undefined; }
+};
+run('actions.solve(); actions.approve()');
+assert.equal(run("state.order.join('')"), '102');
+assert.equal(saved, undefined);
+assert.match(element('#storage').textContent, /could not save/);
+browser.sessionStorage = {
+  getItem() { throw new Error('Storage blocked'); },
+  setItem() { throw new Error('Storage blocked'); },
+  removeItem() { throw new Error('Storage blocked'); }
+};
+run('state = restoreSession(); actions.confirm()');
+assert.match(element('#storage').textContent, /could not save/);
+browser.sessionStorage = storage;
+run('actions.confirm()');
+assert.equal(element('#storage').textContent, '');
+
+// A later room closure must supersede an approved move. It must not expose
+// the old route through the map, directions, the timetable or the CSV.
+run("actions.solve(); actions.approve(); actions.student(); submitReport(state,0,'closure',null); render()");
+assert.doesNotMatch(main(), /class="trail"|Directions to class/);
+run('exportSchedule()');
+assert.match(run('recordedCsv'), /Digital,B,Commons,24,,5,Pending review,,,/);
+run("actions.staff(); reviewReport(1,'verified'); actions.student()");
+assert.match(main(), /Room closed/);
+assert.doesNotMatch(main(), /class="trail"|Directions to class/);
+run("actions.staff(); reviewReport(1,'resolved'); actions.student()");
+assert.match(main(), /Directions to class/);
+run("actions.staff(); actions.confirm(); actions.solve(); state=restoreSession(); proposal=null; render()");
+assert.equal(run("state.order.join('')"), '012');
+assert.doesNotMatch(main(), /Draft · Awaiting approval/);
+console.log('Blocked storage, failed writes, pending exports, post-approval closures and draft reload passed.');
+
+// A practice tab must never pick up another participant's state.
+const previous = saved;
+const trialTab = vm.createContext({
+  document: browser.document,
+  window: { addEventListener() {}, scrollTo() {}, location: { search: '?trial=1' } },
+  sessionStorage: {
+    getItem: () => assert.fail('Trial read a saved demo'),
+    setItem: () => assert.fail('Trial wrote to demo storage')
+  },
+  setTimeout() {}, clearTimeout() {}
+});
+for (const [, file] of html.matchAll(/<script defer src="([\w.-]+\.js)/g)) {
+  vm.runInContext(fs.readFileSync(__dirname + '/dist/' + file, 'utf8'), trialTab, { filename: file });
+}
+const trial = code => vm.runInContext(code, trialTab);
+assert.equal(trial('studentView && state.campus.lift && trialMode'), true);
+assert.match(main(), /Room confirmed/);
+trial("submitReport(state,0,'lift',null); actions.staff(); reviewReport(1,'verified'); actions.solve(); actions.approve(); actions.student()");
+assert.match(main(), /Digital · Room B/);
+trial('actions.pick(2); actions.confirm()');
+assert.equal(trial("state.order.join('')"), '012');
+assert.equal(trial('state.reports.length'), 0);
+assert.equal(trial('state.log.length'), 1);
+assert.equal(trial('selectedClass'), 0);
+assert.match(main(), /Digital · Room A/);
+assert.equal(saved, previous);
+console.log('Isolated practice sessions and participant reset passed.');

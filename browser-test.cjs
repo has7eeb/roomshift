@@ -4,6 +4,7 @@ const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 const engines = require('playwright');
 const entry = pathToFileURL(path.resolve(__dirname, 'dist/index.html')).href;
+const trial = pathToFileURL(path.resolve(__dirname, 'RoomShift-Trial.html')).href;
 const axe = require.resolve('axe-core/axe.min.js');
 
 async function checkPage(page, label) {
@@ -19,6 +20,12 @@ async function checkPage(page, label) {
   if (problems.length || width > 1) process.exitCode = 1;
 }
 
+async function checkRendering(page) {
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(await page.locator('header').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(12, 51, 53)');
+  assert.equal(await page.locator('.grounds').evaluate(e => e.complete && e.naturalWidth > 0), true);
+}
+
 async function checkFlow(browser, name, width) {
   const page = await browser.newPage({ viewport: { width, height: 820 }, reducedMotion: 'reduce' });
   const errors = [];
@@ -29,7 +36,26 @@ async function checkFlow(browser, name, width) {
   const expectText = async text => assert.match(await page.locator('main').innerText(), text);
   const scan = state => checkPage(page, name + ' ' + width + ' ' + state);
   try {
+    // Smoke-test the original file:// download without injecting a scanner.
+    // WebKit restricts stylesheet inspection across separate local files.
     await page.goto(entry);
+    await expectText(/North Hall lift outage/);
+    await checkRendering(page);
+    await click('Review room changes');
+    await expectText(/52 students would change rooms/);
+    assert.deepEqual(errors, []);
+    console.log(name, width, 'local multi-file smoke passed');
+
+    // Model the hosted site with same-origin assets from this exact checkout.
+    // No outside network is needed and normal browser checks stay enabled.
+    const origin = 'https://roomshift.test/';
+    await page.route(origin + '**', route => {
+      const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+      if (!/^[a-zA-Z0-9_.-]+$/.test(file)) return route.abort();
+      return route.fulfill({ path: path.join(__dirname, 'dist', file) });
+    });
+    await page.goto(origin);
+    await checkRendering(page);
     await page.addScriptTag({ path: axe });
     await expectText(/North Hall lift outage/);
     await scan('outage');
@@ -85,6 +111,32 @@ async function checkFlow(browser, name, width) {
     await expectText(/No valid move/);
     assert.equal(await button('Approve').count(), 0);
     await scan('no plan');
+    await page.goto(trial);
+    await expectText(/Room confirmed/);
+    await checkRendering(page);
+    await page.addScriptTag({ path: axe });
+    await scan('standalone student');
+    await click('Report a barrier');
+    await click('Send to staff desk');
+    assert.ok(await page.getByRole('radio', {name:'Lift out of service'}).isVisible());
+    await page.getByRole('radio', {name:'Lift out of service'}).check();
+    await page.getByRole('checkbox', {name:/know the time/}).check();
+    await click('Send to staff desk');
+    await click('Open staff desk');
+    await click('Review reports');
+    await click('Verify');
+    await click('Review room changes');
+    await click('Approve');
+    await click('Student view');
+    await expectText(/Digital · Room B/);
+    await click('New session');
+    await click('Start fresh');
+    await expectText(/Digital · Room A/);
+    await expectText(/Room confirmed/);
+    assert.equal(await button('View report status').count(), 0);
+    await page.reload();
+    await expectText(/Room confirmed/);
+    console.log(name, width, 'standalone file and reset passed');
     assert.deepEqual(errors, []);
     console.log(name, width, 'functional checks passed');
   } finally {

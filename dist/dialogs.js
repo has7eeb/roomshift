@@ -21,8 +21,8 @@ function reportBarrier() {
   const room = state.order[selectedClass];
   const types = Object.keys(reportNames).filter(t => t !== 'lift' || room === northHall);
   const names = { ...reportNames, blocked: 'I can’t reach this room' };
-  const options = types.map((type, i) => `<label class="barrierOption">
-    <input type="radio" name="type" value="${type}" ${i === 0 ? 'checked' : ''}>${names[type]}</label>`).join('');
+  const options = types.map(type => `<label class="barrierOption">
+    <input type="radio" name="type" value="${type}" required>${names[type]}</label>`).join('');
   const body = `<p>${classes[selectedClass].name} · ${locationName(room)} · ${windowText()}</p>
     <form id="barrier">
       <fieldset><legend>What happened?</legend>${options}</fieldset>
@@ -37,7 +37,7 @@ function reportBarrier() {
   showDialog('Report a barrier', body, formActions('barrier', 'Send to staff desk'));
   const form = $('#barrier');
   function updateFields() {
-    const hide = ['closure', 'blocked'].includes(form.elements.type.value);
+    const hide = !['lift', 'delay'].includes(form.elements.type.value);
     $('#minutesLabel').hidden = hide;
     form.elements.minutes.disabled = hide || form.elements.unknown.checked;
   }
@@ -65,7 +65,7 @@ function reportSummary(r) {
 }
 
 function reportCard(r) {
-  const attrs = `data-id="${r.id}"`;
+  const attrs = `data-id="${r.id}" aria-describedby="report-${r.id}"`;
   const controls = [];
   if (r.status === 'pending') {
     controls.push(button('reject', 'Reject', '', 'plain', attrs), button('verify', 'Verify', 'check', 'primary', attrs));
@@ -86,8 +86,10 @@ function reportCard(r) {
   return `<article class="incident">
     <div>${pill(reportStates[r.status], r.status === 'pending' ? 'waiting' : '')}
       <small>Report #${r.id}</small></div>
-    <h3>${reportNames[r.type]}</h3>
-    <p>${classes[r.course].name} · ${locationName(r.room)}</p>
+    <div id="report-${r.id}" class="reportIdentity">
+      <h3>${reportNames[r.type]}</h3>
+      <p>${classes[r.course].name} · ${locationName(r.room)}</p>
+    </div>
     ${['delay','lift'].includes(r.type) ? `<p>Student estimate · ${r.minutes === null ? 'Unknown' : r.minutes + ' min'}</p>` : ''}
     ${r.status === 'pending' ? `<p class="effect">${consequence}</p>` : ''}
     ${r.status === 'verified' && presetRestriction ? '<p>This restriction also exists in Scenario. Resolving this report alone will not remove it.</p>' : ''}

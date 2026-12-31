@@ -29,10 +29,10 @@ function sessionWithCampus(data) {
   });
 }
 
-function newSession() {
+function newSession(trial = false) {
   return sessionWithCampus({
-    settings: presets[0], order: originalRooms, previous: null, reports: [],
-    log: [{ title: 'Simulation started', note: 'North Hall lift outage', time: 'Start' }]
+    settings: trial ? presets[1] : presets[0], order: originalRooms, previous: null, reports: [],
+    log: [{ title: 'Simulation started', note: trial ? 'Normal operations' : 'North Hall lift outage', time: 'Start' }]
   });
 }
 

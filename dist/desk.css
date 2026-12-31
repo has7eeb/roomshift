@@ -401,3 +401,22 @@ dialog { scroll-padding-block:78px; }
   .modalfoot { flex-wrap:wrap; }
   .modalfoot button { min-height:44px; }
 }
+
+/* Feedback stays visible when tab storage is unavailable. */
+#storage:not(:empty) {
+  margin-top:16px;
+  padding:12px 16px;
+  border:1px solid #deb965;
+  background:#fff5d9;
+  color:#694609;
+  border-radius:10px;
+}
+.incident .reportIdentity { display:block; }
+dialog .caution { margin-top:12px; }
+.barrierOption:focus-within { outline:3px solid #1656aa; outline-offset:2px; }
+@media(max-width:480px) {
+  .modalfoot { gap:8px; }
+  .incident .incident-actions { flex-wrap:wrap; }
+  .incident-actions button,.modalfoot button { min-height:44px; }
+  .modalfoot button { flex:1 1 90px; }
+}

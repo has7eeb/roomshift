@@ -2,7 +2,7 @@ name: RoomShift checks
 on:
   push:
     branches: [main, qa-january]
-    paths: ['dist/**', 'test.cjs', 'browser-test.cjs', '.github/workflows/qa.yml']
+    paths: ['dist/**', 'test.cjs', 'browser-test.cjs', 'trial.cjs', '.github/workflows/qa.yml']
   workflow_dispatch:
 
 permissions:
@@ -13,11 +13,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Check routing and room decisions
-        run: node test.cjs
+        run: |
+          node test.cjs
+          node trial.cjs
       - name: Prepare browser tests
         run: |
           npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1 axe-core@4.10.3
