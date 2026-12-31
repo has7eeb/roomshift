@@ -1,6 +1,6 @@
 // Each link is walkable in both directions. Minutes are fictional.
 // Coordinates and optional bends belong to the 840 × 480 map, not the cost model.
-const Routing = (() => {
+function makeRouting(layout) {
   function place(name, x, y, floor = 0) {
     return { name, x, y, floor };
   }
@@ -45,6 +45,28 @@ const Routing = (() => {
     link('ramp', 'Garden ramp', 'garden', 'terrace', 6, 'ramp', [[285, 274.5], [375, 229.5]]),
     link('gallery', 'Upper gallery', 'terrace', 'A', 3, 'path', [[510, 207]])
   ];
+
+  // Each edited map gets a fresh graph and route cache. Never derive time
+  // from the drawing. A link's duration is an explicit staff estimate.
+  if (layout) {
+    for (const [id, node] of Object.entries(nodes)) Object.assign(node, layout.places[id]);
+    for (const edge of links) {
+      edge.minutes = layout.times[edge.id];
+      edge.bends = [];
+      if (edge.kind === 'path') edge.name = nodes[edge.from].name + ' ↔ ' + nodes[edge.to].name;
+      if (edge.kind === 'lift') edge.name = nodes.A.name + ' lift';
+      if (edge.kind === 'ramp') edge.name = 'Ramp';
+      if (edge.kind === 'stairs') edge.name = 'Stairs';
+      if (edge.kind === 'stairs' || edge.kind === 'lift') {
+        const a = nodes.lobby, b = nodes.A;
+        const offset = edge.kind === 'stairs' ? 0.14 : -0.14;
+        edge.bends = [[(a.x+b.x)/2 + offset*(a.y-b.y), (a.y+b.y)/2 + offset*(b.x-a.x)]];
+      }
+    }
+    layout.walks.forEach(({ from, to, minutes }, i) => {
+      links.push(link('walk' + i, nodes[from].name + ' ↔ ' + nodes[to].name, from, to, minutes));
+    });
+  }
 
   const adjacency = new Map(Object.keys(nodes).map(id => [id, []]));
   for (const edge of links) {
@@ -135,6 +157,7 @@ const Routing = (() => {
   }
 
   return { nodes, links, roomIds, route };
-})();
+}
+const Routing = makeRouting();
 
 if (typeof module !== 'undefined') module.exports = Routing;

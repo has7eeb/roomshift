@@ -33,7 +33,7 @@ function heading() {
   const pending = pendingReports(state).length;
   const reportLabel = pending ? 'Reports (' + pending + ')' : 'Reports';
   const actions = button('reports', reportLabel, 'list') +
-    button('activity', 'Activity', 'history') + button('settings', 'Scenario', 'sliders');
+    button('activity', 'Activity', 'history') + button('editor', state.layout ? 'Edit campus' : 'Build a campus', 'building') + button('settings', 'Scenario', 'sliders');
 
   return `<div class="heading">
     <div><h1>${title}</h1><p>${icon('clock')} <strong>${windowText()}</strong>
@@ -111,7 +111,7 @@ function issuePanel(affected, results) {
   }).join('');
   const leg = minutes > baseline ? 'Staff verified a longer journey.' :
     outgoing?.minutes > incoming?.minutes ? 'The journey after class takes too long.' :
-    outage ? 'The step-free route now uses the garden ramp.' : 'The journey to class takes too long.';
+    outage ? 'The step-free route now uses the ramp.' : 'The journey to class takes too long.';
   const best = results.options[0];
   const count = affected.reduce((sum, i) => sum + classes[i].size, 0);
   return `<div class="statusline">${pill(icon('alert') + (best ? 'Needs review' : 'No valid move'), 'danger')}
@@ -147,7 +147,7 @@ function clearPanel() {
   return `${pill(icon('ok') + 'All classes fit', 'safe')}
     <h2>${moved ? 'Changes approved' : 'No room changes needed'}</h2>
     <p>${moved ? 'The updated rooms are visible in Student view.' : 'The current timetable meets every class requirement.'}
-    ${state.campus.lift ? '' : 'The North Hall lift is still unavailable.'}</p>
+    ${state.campus.lift ? '' : 'The ' + rooms[0] + ' lift is still unavailable.'}</p>
     <div class="stats">
       ${detail('route', 'Longest journey', longest + ' min')}
       ${detail('clock', 'Changeover', state.campus.limit + ' min')}
@@ -259,6 +259,8 @@ function render() {
   else if (affected.length) panel = issuePanel(affected, results);
   else panel = clearPanel();
 
+  $('.college').innerHTML = campusName() + (state.layout ? ' <span>Simulation</span>' : ' <span>Demo</span>');
+  renderGuide(affected,results,pending);
   $('nav').innerHTML = roleSwitch();
   $('#storage').textContent = storageMessage;
   $('#main').innerHTML = heading() + (studentView ? studentClasses() : '') + `
@@ -267,10 +269,10 @@ function render() {
       ${campusMap(schedule, focusClass)}
     </div>
     ${studentView ? '' : roster(schedule)}
-    <footer>${trialMode ? 'Practice session · Refresh to start over' : 'Fictional campus · Local demo'} ${button('help', 'How it works', '', 'textlink')}
+    <footer>${state.layout ? campusName() + ' · Simulated routes' : trialMode ? 'Practice session · Refresh to start over' : 'Fictional campus · Local demo'} ${button('help', 'How it works', '', 'textlink')}
     ${trialMode ? button('reset', 'New session', 'history', 'textlink') : studentView ? '' : button('reset', 'Reset demo', 'history', 'textlink')}</footer>`;
   document.body.classList.toggle('isfull', mapState.expanded);
-  for (const element of document.querySelectorAll('header,#storage,.heading,.classpicker,.routebar,.routeinfo,aside,.schedule,footer,.mapToggle,.skip')) {
+  for (const element of document.querySelectorAll('header,#storage,#coach,.heading,.classpicker,.routebar,.routeinfo,aside,.schedule,footer,.mapToggle,.skip')) {
     element.inert = mapState.expanded;
   }
   mountMap();

@@ -5,7 +5,7 @@ function showDialog(title, body, actions = '') {
     <div class="modalhead">
       <h2 id="dialogTitle">${title}</h2>${iconButton('close', 'x', 'Close')}
     </div>
-    <div class="modalbody">${body}</div>
+    <div class="modalbody">${dialogHint(title)}${body}</div>
     ${actions ? `<div class="modalfoot">${actions}</div>` : ''}`;
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
@@ -78,7 +78,7 @@ function reportCard(r) {
   if (r.type === 'closure') consequence = 'This room will be unavailable for every class.';
   if (r.type === 'blocked') consequence = 'This class will need an alternative room.';
   if (r.type === 'lift') consequence += campus.paths?.includes('ramp') ?
-    '. The garden ramp is closed too.' : '. Step-free access depends on the garden ramp.';
+    '. The ramp is closed too.' : '. Step-free access depends on the ramp.';
   if (recheck) consequence += ' Review the earlier travel estimate again.';
   if (r.minutes !== null && after > r.minutes) consequence += ' The longer time takes priority.';
   const presetRestriction = (r.type === 'lift' && !state.settings.lift) ||
@@ -126,7 +126,7 @@ function recordRechecks(reopened) {
 }
 
 function editScenario() {
-  const options = presets.map((preset, id) => button(
+  const options = state.layout ? '<p>Custom campus · Edit the current values below. Reset the demo to use the fictional presets.</p>' : presets.map((preset, id) => button(
     'preset', `<span><strong>${preset.name}</strong><small>${preset.detail}</small></span>`,
     '', 'preset', `data-id="${id}"`
   )).join('');
@@ -139,7 +139,7 @@ function editScenario() {
   const body = `<p>Presets reset rooms and reports. These settings describe the campus before verified reports. Use Reports to resolve a verified barrier.</p>
     <div class="presetgrid">${options}</div>
     <form id="config">
-      <label class="switch"><input id="lift" type="checkbox">North Hall lift working</label>
+      <label class="switch"><input id="lift" type="checkbox">${rooms[0]} lift working</label>
       <label class="field">Changeover in minutes<input id="limit" type="number" min="2" max="15" required></label>
       <p id="closedPaths"></p>
       <h3>Room capacity</h3><div class="seats">${fields}</div>
@@ -265,7 +265,7 @@ function help() {
   showDialog('Who is RoomShift for?', `<p>RoomShift helps colleges keep students in class when a lift fails, a room closes or a journey takes too long.</p>
     <h3>Students</h3><p>Choose Student view, pick your class and report a barrier. Switch back after staff approve a move to check your room.</p>
     <h3>Timetabling and support staff</h3><p>In Reports, verify or reject each student report. Compare room changes and approve a move. Resolve reports when the problem is fixed. An empty room can still be too small. The Science class always needs the lab.</p>
-    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. A verified estimate can extend a known trip. It cannot shorten it. A delay without an estimate leaves the trip unverified. When zoomed in, use the arrow keys or pan buttons. Press Home to reset the map. The map compares the fastest paths before and after class. Choose Directions for each step. Use Paths to block a walkway or Scenario to change lift access. The search skips stairs for Digital and rules out a room if either trip is impossible.</p>
+    <h3>About this demo</h3><p>Both views share the same browser tab. The map is illustrative. Timings use the longer of the incoming and outgoing trips. A verified estimate can extend a known trip. It cannot shorten it. A delay without an estimate leaves the trip unverified. Drag the map, use the arrow keys to pan, or double-click to zoom. Choose Build a campus in Staff desk to simulate a different school. Press Home to reset the map. The map compares the fastest paths before and after class. Choose Directions for each step. Use Paths to block a walkway or Scenario to change lift access. The search skips stairs for Digital and rules out a room if either trip is impossible.</p>
     <p>No real notices are sent. Staff must verify access and travel times before any real room change.</p>`,
     button('close', 'Got it', '', 'primary'));
 }

@@ -14,11 +14,19 @@ let showRooms = false;
 let messageTimer;
 
 function restoreSession() {
+  useNetwork(null);
   if (trialMode) return newSession(true);
   try {
     const saved = sessionStorage.getItem(storageKey);
-    return saved ? readSession(saved) : newSession();
+    if (!saved) return newSession();
+    const data = JSON.parse(saved);
+    if (data?.layout) {
+      data.layout = checkedLayout(data.layout);
+      useNetwork(data.layout);
+    }
+    return readSession(JSON.stringify(data));
   } catch {
+    useNetwork(null);
     storageMessage = 'The previous demo could not be loaded. A fresh example is open.';
     return newSession();
   }
@@ -136,7 +144,7 @@ function exportSchedule() {
 
 function classNotice() {
   const lines = state.order.map((room, i) => classes[i].name + ' · ' + locationName(room));
-  showDialog('Updated rooms', `<p>Harbour College · ${windowText()}</p>
+  showDialog('Updated rooms', `<p>${campusName()} · ${windowText()}</p>
     <div class="reason">${lines.map(line => `<p>${line}</p>`).join('')}</div>
     <p>This is a draft for staff review. No messages have been sent.</p>`,
     button('close', 'Done') + button('export', 'Export CSV', 'download', 'primary'));
@@ -171,6 +179,13 @@ const actions = {
   },
   close: () => modal.close(),
   help,
+  guide() {
+    guideOpen = !guideOpen;
+    renderGuide(affectedClasses(state.campus,state.order),solve(state.campus,state.order),pendingReports(state));
+    $('.guideToggle').focus();
+  },
+  point: pointToAction,
+  editor: campusEditor,
   activity,
   report: reportBarrier,
   reports: reportDesk,
@@ -254,6 +269,10 @@ const actions = {
     $('#live').textContent = 'Map centred at 100%';
   },
   reset() {
+    if (state.layout) {
+      showDialog('Return to the demo?', '<p>This removes the custom map, reports and changes in this tab. Save a copy in Build a campus before resetting if you need it again.</p>', button('close', 'Cancel') + button('confirm', 'Return to demo', 'history', 'primary'));
+      return;
+    }
     if (trialMode) {
       showDialog('Start a new session?', '<p>This clears the current reports and room changes. The next person will start in Digital with the lift working.</p>',
         button('close', 'Cancel') + button('confirm', 'Start fresh', 'history', 'primary'));
@@ -263,6 +282,7 @@ const actions = {
       button('close', 'Cancel') + button('confirm', 'Reset demo', 'history', 'primary'));
   },
   confirm() {
+    useNetwork(null);
     state = newSession(trialMode);
     mapState.expanded = false;
     $('#live').textContent = '';

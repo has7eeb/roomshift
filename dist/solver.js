@@ -1,4 +1,4 @@
-const routing = typeof module !== 'undefined' ? require('./routes.js') : Routing;
+let routing = typeof module !== 'undefined' ? require('./routes.js') : Routing;
 const rooms = routing.roomIds.map(id => routing.nodes[id].name);
 const classes = [
   { name: 'Digital', size: 24, icon: 'laptop', needs: 'Step-free access', stepFree: true, before: 'south', after: 'media' },
@@ -18,7 +18,7 @@ const presets = [
 
 const northHall = 0;
 const scienceLab = 2;
-const editablePaths = routing.links.filter(edge => edge.kind !== 'lift');
+let editablePaths = routing.links.filter(edge => edge.kind !== 'lift');
 
 function inRange(n, low, high) {
   return Number.isInteger(n) && n >= low && n <= high;

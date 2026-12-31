@@ -92,7 +92,7 @@ function editPaths() {
   const rows = byType.map(edge => `<label>
     <input type="checkbox" id="block-${edge.id}" ${closed.includes(edge.id) ? 'checked' : ''}>
     <span>${edge.name}<small>${endpoint(edge.from)} ↔ ${endpoint(edge.to)}</small></span></label>`);
-  showDialog('Blocked paths', `<p>Tick a link to close it in both directions. Untick it to reopen it. Manage the North Hall lift in Scenario.</p>
+  showDialog('Blocked paths', `<p>Tick a link to close it in both directions. Untick it to reopen it. Manage the ${rooms[0]} lift in Scenario.</p>
     <form id="paths">${rows.join('')}</form>`, formActions('paths', 'Update paths'));
   $('#paths').onsubmit = event => {
     event.preventDefault();

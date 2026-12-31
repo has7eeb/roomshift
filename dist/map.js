@@ -9,7 +9,7 @@ function resetRoute() {
 }
 
 function buildingPins(destination, atRisk) {
-  const sites = [[622, 65], [629, 281], [211, 80], [205, 287]];
+  const sites = state.layout ? campusRooms.map(id => [routing.nodes[id].x, routing.nodes[id].y]) : [[622, 65], [629, 281], [211, 80], [205, 287]];
   return sites.map(([x, y], room) => {
     const closed = state.campus.closed.includes(room);
     const outage = room === northHall && !state.campus.lift;
@@ -67,16 +67,17 @@ function campusMap(schedule, course) {
   const place = path ? path.minutes + ' min' : issue === 'Under review' ? issue : duration(course, room);
   const controls = ['up','left','right','down'].map((direction, i) =>
     button('pan', icon('arrow'), '', 'icon ' + direction, `data-id="${i}" aria-label="Pan ${direction}"`)).join('');
-  return `<div class="mapframe card">
+  return `<div class="mapframe card ${state.layout ? 'customMap' : ''}">
     ${studentView ? button('toggleMap', (mapState.open ? 'Hide' : 'Show') + ' campus map ' + icon('down'), 'layers',
       'mapToggle', `aria-expanded="${mapState.open}" aria-controls="routeViewer"`) : ''}
     <div id="routeViewer" class="${mapState.open ? 'open' : ''}">
     ${routeBar(selected)}
     <section class="card ${expanded ? 'expanded' : ''}" id="map" tabindex="0" aria-label="Campus map" aria-describedby="mapHelp">
-    <span id="mapHelp" class="sr">Press plus or minus to zoom. Use arrow keys to pan while zoomed, Home to reset and Escape to exit the expanded map.</span>
+    <span id="mapHelp" class="sr">Press plus or minus to zoom. Drag or use arrow keys to pan, Home to reset and Escape to exit the expanded map.</span>
     <div id="scene">
-      <img class="grounds" src="campus.svg" draggable="false" alt="">
+      ${state.layout ? '' : '<img class="grounds" src="campus.svg" draggable="false" alt="">'}
       <svg viewBox="0 0 840 480" width="100%" height="100%" aria-hidden="true">
+        ${state.layout ? sketchLines(routing) : ''}
         ${route && path ? journeyLine(path, legLate) : ''}${barriers()}
       </svg>
       ${buildingPins(room, risk)}
@@ -96,7 +97,7 @@ function campusMap(schedule, course) {
       ${iconButton('centre', 'center', 'Centre map')}
     </div>
     ${route ? `<div class="legend ${legLate || issue ? 'risk' : ''}">${path ? '<span></span>' : ''}${classes[course].name} · ${place}</div>` : ''}
-  </section>${routeInfo(selected)}</div></div>`;
+  </section><div class="panHelp">Drag to move · Double-click to zoom · Home to centre</div>${routeInfo(selected)}</div></div>`;
 }
 
 // Keep the illustration, route and room buttons on the same 840 × 480 canvas.
@@ -132,7 +133,7 @@ function positionMap() {
   scene.style.height = size.height + 'px';
 
   function clamp(value, content, frame) {
-    const edge = Math.max(0, (content * zoom - frame) / 2);
+    const edge = Math.max(0, (content * zoom - frame) / 2) + Math.min(content, frame) * 0.19;
     return Math.max(-edge, Math.min(edge, value));
   }
   mapState.x = clamp(mapState.x, size.width, width);
@@ -167,7 +168,7 @@ function panMap(index) {
 // Bring a keyboard-focused pin into view even when zoomed right in.
 document.addEventListener('focusin', event => {
   const pin = event.target.closest('.pin');
-  if (!pin || !pin.matches(':focus-visible') || mapState.zoom <= 1) return;
+  if (!pin || !pin.matches(':focus-visible') || (mapState.zoom <= 1 && !mapState.x && !mapState.y)) return;
   const scene = $('#scene');
   mapState.x = (0.5 - parseFloat(pin.style.left) / 100) * scene.clientWidth * mapState.zoom;
   mapState.y = (0.5 - parseFloat(pin.style.top) / 100) * scene.clientHeight * mapState.zoom;
@@ -177,7 +178,7 @@ document.addEventListener('focusin', event => {
 document.addEventListener('keydown', event => {
   if (!event.target.closest('#map') || event.altKey || event.ctrlKey || event.metaKey) return;
   const arrow = ['ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].indexOf(event.key);
-  if (arrow >= 0 && mapState.zoom > 1) panMap(arrow);
+  if (arrow >= 0) panMap(arrow);
   else if (['+', '=', '-'].includes(event.key)) changeZoom(event.key === '-' ? -0.25 : 0.25);
   else if (event.key === 'Home') {
     $('#map').focus({ preventScroll: true });
@@ -188,20 +189,32 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
 });
 
+document.addEventListener('dblclick', event => {
+  const map = event.target.closest('#map');
+  if (!map || event.target.closest('button,.maptools')) return;
+  const box = map.getBoundingClientRect();
+  const ratio = Math.min(2.5, mapState.zoom + 0.5) / mapState.zoom;
+  mapState.x = mapState.x * ratio + (event.clientX - box.left - box.width / 2) * (1 - ratio);
+  mapState.y = mapState.y * ratio + (event.clientY - box.top - box.height / 2) * (1 - ratio);
+  changeZoom(0.5);
+});
+
 let dragStart;
 document.addEventListener('pointerdown', event => {
   const map = event.target.closest('#map');
-  if (!map || mapState.zoom <= 1 || event.target.closest('button, .maptools')) return;
-  dragStart = { x: event.clientX - mapState.x, y: event.clientY - mapState.y };
+  if (!map || !event.isPrimary || event.button !== 0 || event.target.closest('button, .maptools')) return;
+  dragStart = { id: event.pointerId, x: event.clientX - mapState.x, y: event.clientY - mapState.y };
   map.setPointerCapture(event.pointerId);
 });
 document.addEventListener('pointermove', event => {
-  if (!dragStart) return;
+  if (!dragStart || event.pointerId !== dragStart.id) return;
   mapState.x = event.clientX - dragStart.x;
   mapState.y = event.clientY - dragStart.y;
   positionMap();
 });
-for (const event of ['pointerup', 'pointercancel']) {
-  document.addEventListener(event, () => { dragStart = null; });
+for (const name of ['pointerup','pointercancel','lostpointercapture']) {
+  document.addEventListener(name, event => {
+    if (dragStart?.id === event.pointerId) dragStart = null;
+  });
 }
 window.addEventListener('resize', positionMap);
