@@ -1,0 +1,26 @@
+name: RoomShift checks
+on:
+  push:
+    branches: [main, qa-january]
+    paths: ['dist/**', 'test.cjs', 'browser-test.cjs', '.github/workflows/qa.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check routing and room decisions
+        run: node test.cjs
+      - name: Prepare browser tests
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1 axe-core@4.10.3
+          npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Check the offline app in three browser engines
+        run: node browser-test.cjs
